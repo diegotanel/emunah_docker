@@ -1,3 +1,6 @@
+# ---------------------------------------------------------
+# CONFIGURACIÓN BASE MSSQL
+# ---------------------------------------------------------
 x-sqlserver-common: &sqlserver-common
   image: mcr.microsoft.com/mssql/server:2022-latest
   restart: unless-stopped
@@ -13,19 +16,25 @@ x-sqlserver-common: &sqlserver-common
   networks:
     - sql-network
 
-  # Ejecutamos nuestro wrapper custom
   command: ["/bin/bash", "/entrypoint-wrapper/docker-entrypoint.sh"]
 
-  # Healthcheck REAL dentro del contenedor
   healthcheck:
     test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "${SA_PASSWORD}", "-C", "-Q", "SELECT 1"]
     interval: 30s
     timeout: 10s
     retries: 3
-    start_period: 300s   # 5 min → recomendable para volúmenes vacíos
+    start_period: 300s
 
 
+# ---------------------------------------------------------
+# SERVICIOS
+# ---------------------------------------------------------
 services:
+
+# ---------------------------------------------------------
+# INSTANCIAS MSSQL
+# ---------------------------------------------------------
+
   sql22-provincia-dev:
     <<: *sqlserver-common
     container_name: sql22-provincia-dev
@@ -85,11 +94,100 @@ services:
       - patagonia_qa_data:/var/opt/mssql
       - ./config/init-scripts:/init-scripts
       - ./entrypoint-wrapper:/entrypoint-wrapper
+  mssql-backup-full:
+    image: tiredofit/db-backup:latest
+    container_name: mssql-backup-full
+    restart: unless-stopped
+
+#    command: ["/bin/bash", "/entrypoint-wrapper/backup-wrapper.sh"]
+
+    depends_on:
+      - sql22-provincia-dev
+      - sql22-provincia-qa
+      - sql22-supervielle-dev
+      - sql22-supervielle-qa
+      - sql22-patagonia-dev
+      - sql22-patagonia-qa
+
+    logging:
+      driver: loki
+      options:
+        loki-url: "http://loki:3100/loki/api/v1/push"
+        labels: "container"
+        env: "RESULT"
+
+    environment:
+      DB01_TYPE: mssql
+      DB01_HOST: sql22-provincia-dev
+      DB01_NAME: provincia-dev
+      DB01_USER: sa
+      DB01_PASS: ${SA_PASSWORD}
+
+      DB02_TYPE: mssql
+      DB02_HOST: sql22-provincia-qa
+      DB02_NAME: provincia-qa
+      DB02_USER: sa
+      DB02_PASS: ${SA_PASSWORD}
+
+      DB03_TYPE: mssql
+      DB03_HOST: sql22-supervielle-dev
+      DB03_NAME: supervielle-dev
+      DB03_USER: sa
+      DB03_PASS: ${SA_PASSWORD}
+
+      DB04_TYPE: mssql
+      DB04_HOST: sql22-supervielle-qa
+      DB04_NAME: supervielle-qa
+      DB04_USER: sa
+      DB04_PASS: ${SA_PASSWORD}
+
+      DB05_TYPE: mssql
+      DB05_HOST: sql22-patagonia-dev
+      DB05_NAME: patagonia-dev
+      DB05_USER: sa
+      DB05_PASS: ${SA_PASSWORD}
+
+      DB06_TYPE: mssql
+      DB06_HOST: sql22-patagonia-qa
+      DB06_NAME: patagonia-qa
+      DB06_USER: sa
+      DB06_PASS: ${SA_PASSWORD}
+
+      # Backup FULL diario
+      BACKUP_JOB: "TRUE"
+      BACKUP_STRATEGY: FULL
+      BACKUP_LOCATION: /backup
+      BACKUP_DAILY: "1"
+      BACKUP_DAILY_TIME: "02:00"
+
+      # Retención
+      DB01_CLEANUP_TIME: 7
+      DB02_CLEANUP_TIME: 7
+      DB03_CLEANUP_TIME: 7
+      DB04_CLEANUP_TIME: 7
+      DB05_CLEANUP_TIME: 7
+      DB06_CLEANUP_TIME: 7
+
+      RESULT: "success"
+
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./entrypoint-wrapper:/entrypoint-wrapper
+      - ./backups/provincia-dev:/backup/provincia-dev
+      - ./backups/provincia-qa:/backup/provincia-qa
+      - ./backups/supervielle-dev:/backup/supervielle-dev
+      - ./backups/supervielle-qa:/backup/supervielle-qa
+      - ./backups/patagonia-dev:/backup/patagonia-dev
+      - ./backups/patagonia-qa:/backup/patagonia-qa
+
+    networks:
+      - sql-network
 
 
-  # -------------------------
+
+  # ---------------------------------------------------------
   # MONITOREO DOCKPEEK
-  # -------------------------
+  # ---------------------------------------------------------
   dockpeek:
     image: dockpeek/dockpeek:latest
     container_name: dockpeek-monitor
@@ -107,14 +205,69 @@ services:
       PASSWORD: "${DOCKPEEK_PASSWORD}"
 
 
+  # ---------------------------------------------------------
+  # LOGGING STACK → LOKI + PROMTAIL + GRAFANA
+  # ---------------------------------------------------------
+
+  loki:
+    image: grafana/loki:latest
+    container_name: loki
+    restart: unless-stopped
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+#    volumes:
+#      - loki-wal:/wal
+#      - loki:/loki
+#      - ./loki-config/local-config.yaml:/etc/loki/local-config.yaml:ro
+    networks:
+      - sql-network
+
+  promtail:
+    image: grafana/promtail:latest
+    container_name: promtail
+    restart: unless-stopped
+    command: -config.file=/etc/promtail/config.yml
+    volumes:
+      - /var/log:/var/log
+#      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+#      - /var/run/docker.sock:/var/run/docker.sock
+#      - ./promtail/config.yml:/etc/promtail/config.yml
+    networks:
+      - sql-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - sql-network
+
+
+# ---------------------------------------------------------
+# VOLUMENES
+# ---------------------------------------------------------
 volumes:
+  grafana_data:
   provincia_dev_data:
   provincia_qa_data:
   supervielle_dev_data:
   supervielle_qa_data:
   patagonia_dev_data:
   patagonia_qa_data:
+#  loki-wal:
+#  loki-data:
 
+# ---------------------------------------------------------
+# REDES
+# ---------------------------------------------------------
 networks:
   sql-network:
     driver: bridge
