@@ -1,0 +1,31 @@
+# Backup Size Metrics - Prometheus Query
+# Shows backup size trends and storage analysis
+
+# Current backup size in bytes
+backup_size_bytes
+
+# Backup size in MB (more readable)
+backup_size_bytes / 1024 / 1024
+
+# Average backup size by database over last 7 days
+avg_over_time(backup_size_bytes[7d])
+
+# Total storage used by all backups
+sum(backup_size_bytes)
+
+# Backup size growth rate
+rate(backup_size_bytes[24h])
+
+# Alert condition: backup size unusually large (>100MB)
+backup_size_bytes > 100 * 1024 * 1024
+
+# Size comparison by database
+backup_size_bytes / avg by (database) (backup_size_bytes)
+
+# Storage efficiency by instance
+sum by (exported_instance) (backup_size_bytes)
+
+# Examples:
+# - backup_size_bytes{database="ApiBantotalDb"} - Size for specific database
+# - backup_size_bytes / 1024 / 1024 - Size in MB
+# - sum(backup_size_bytes) / 1024 / 1024 / 1024 - Total storage in GB

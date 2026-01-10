@@ -1,0 +1,69 @@
+# LogQL Query Templates for Instance-based Log Filtering
+# These queries filter logs by specific SQL Server instance names
+# Requirements: 6.1
+
+# Template 1: Filter logs by specific instance (replace ${instance} with actual instance name)
+# Usage: Replace ${instance} with: sql22-supervielle-dev, sql22-provincia-dev, sql22-patagonia-dev, etc.
+{compose_service="mssql-backup-full"} |~ "${instance}"
+
+# Template 2: Filter logs by client (replace ${client} with client name)
+# Usage: Replace ${client} with: supervielle, provincia, patagonia
+{compose_service="mssql-backup-full"} |~ "sql22-${client}-(dev|qa)"
+
+# Template 3: Filter logs by environment (replace ${environment} with environment)
+# Usage: Replace ${environment} with: dev, qa
+{compose_service="mssql-backup-full"} |~ "sql22-[^-]+-${environment}"
+
+# Template 4: Filter structured metrics logs by instance
+{compose_service="mssql-backup-full"} |= "BACKUP_METRICS" | regexp "instance=\"${instance}\""
+
+# Template 5: Filter backup status logs by instance
+{compose_service="mssql-backup-full"} |= "BACKUP_STATUS" | regexp "instance=\"${instance}\""
+
+# Template 6: Filter backup duration logs by instance
+{compose_service="mssql-backup-full"} |= "BACKUP_DURATION" | regexp "instance=\"${instance}\""
+
+# Template 7: Filter backup size logs by instance
+{compose_service="mssql-backup-full"} |= "BACKUP_SIZE" | regexp "instance=\"${instance}\""
+
+# Template 8: Filter logs by instance with detailed parsing (legacy format)
+{compose_service="mssql-backup-full"} |~ "${instance}"
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[(?P<level>\\w+)\\] (?P<message>.*)"
+| line_format "{{.timestamp}} [{{.level}}] {{.message}}"
+
+# Template 9: Filter logs by multiple instances (comma-separated)
+# Usage: Replace ${instances} with: sql22-supervielle-dev|sql22-provincia-dev|sql22-patagonia-dev
+{compose_service="mssql-backup-full"} |~ "(${instances})"
+
+# Template 10: Filter structured logs by instance and extract database information
+{compose_service="mssql-backup-full"} |= "BACKUP_METRICS" 
+| regexp "database=\"(?P<database>[^\"]+)\", instance=\"(?P<instance>[^\"]+)\""
+| line_format "{{.instance}}: {{.database}}"
+
+# Template 11: Filter logs by instance and time range (use with Grafana time picker)
+{compose_service="mssql-backup-full"} |= "BACKUP_METRICS" | regexp "instance=\"${instance}\"" [$__range]
+
+# Template 12: Filter logs by instance and show backup file operations (legacy format)
+{compose_service="mssql-backup-full"} |~ "${instance}" |~ "(created with the size|Backup of)"
+| regexp "Backup of '(?P<filename>[^']+)' created with the size of (?P<size_bytes>\\d+) bytes"
+
+# Template 13: Filter structured metrics by instance and extract execution time
+{compose_service="mssql-backup-full"} |= "BACKUP_DURATION" 
+| regexp "database=\"(?P<database>[^\"]+)\", instance=\"(?P<instance>[^\"]+)\", duration_seconds=(?P<duration>\\d+)"
+| line_format "{{.instance}}/{{.database}}: {{.duration}}s"
+
+# Template 14: Filter structured metrics by instance and extract file size
+{compose_service="mssql-backup-full"} |= "BACKUP_SIZE" 
+| regexp "database=\"(?P<database>[^\"]+)\", instance=\"(?P<instance>[^\"]+)\", size_mb=(?P<size_mb>\\d+)"
+| line_format "{{.instance}}/{{.database}}: {{.size_mb}}MB"
+
+# Example Usage in Grafana Explore:
+# 1. Copy any template above
+# 2. Replace ${instance} with actual instance name like "supervielle-dev" (for structured logs)
+# 3. Or use full name like "sql22-supervielle-dev" (for legacy logs)
+# 4. Adjust time range as needed
+# 5. Run query to see filtered results
+
+# Common Instance Names for Reference:
+# Structured logs (new format): supervielle-dev, provincia-dev, patagonia-dev
+# Legacy logs (old format): sql22-supervielle-dev, sql22-provincia-dev, sql22-patagonia-dev

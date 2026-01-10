@@ -1,0 +1,22 @@
+# Backup Success Rate - Prometheus Query
+# Shows the success rate of backups across all instances and databases
+
+# Current backup success status (1=success, 0=failure)
+backup_success
+
+# Success rate over time (percentage)
+avg_over_time(backup_success[1h]) * 100
+
+# Count of successful backups by instance
+sum by (exported_instance) (backup_success)
+
+# Count of successful backups by database
+sum by (database) (backup_success)
+
+# Alert condition: backup failure
+backup_success == 0
+
+# Examples:
+# - backup_success{database="ApiBantotalDb"} - Current status for specific database
+# - sum(backup_success) - Total successful backups across all databases
+# - backup_success{exported_instance="supervielle-dev"} - Status for specific instance

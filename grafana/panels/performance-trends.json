@@ -1,0 +1,462 @@
+{
+  "panels": [
+    {
+      "title": "Backup Execution Time Trends",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "avg_over_time(\n  (\n    {compose_service=\"mssql-backup-full\"} |= \"time taken\" \n    | regexp \"DB Backup for '(?P<database>\\\\w+)' time taken: Hours: (?P<hours>\\\\d+) Minutes: (?P<minutes>\\\\d+) Seconds: (?P<seconds>\\\\d+)\" \n    | label_format duration_seconds=\"{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}\"\n    | unwrap duration_seconds\n  )[5m:1m]\n) by (database)",
+          "refId": "A",
+          "legendFormat": "{{database}} - Execution Time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "barAlignment": 0,
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "spanNulls": false,
+            "insertNulls": false,
+            "showPoints": "auto",
+            "pointSize": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "axisLabel": "Execution Time (seconds)",
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "vis": false
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 300
+              },
+              {
+                "color": "red",
+                "value": 600
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "visible",
+          "placement": "bottom"
+        }
+      },
+      "description": "Shows backup execution time trends over time by database with 5-minute averages"
+    },
+    {
+      "title": "Backup Size Comparison by Instance",
+      "type": "barchart",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "avg by (database, instance) (\n  avg_over_time(\n    (\n      {compose_service=\"mssql-backup-full\"} |= \"created with the size of\" |~ \"\\\\d+ bytes\"\n      | regexp \"Backup of 'mssql_(?P<database>\\\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_[^']+' created with the size of (?P<size_bytes>\\\\d+) bytes\"\n      | label_format size_mb=\"{{div .size_bytes 1048576}}\"\n      | unwrap size_mb\n    )[$__range]\n  )\n)",
+          "refId": "A",
+          "legendFormat": "{{database}} ({{instance}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "orientation": "auto",
+            "barWidth": 0.6,
+            "groupWidth": 0.7,
+            "stacking": "none"
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 100
+              },
+              {
+                "color": "red",
+                "value": 500
+              }
+            ]
+          },
+          "unit": "decmbytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "auto",
+        "barWidth": 0.6,
+        "groupWidth": 0.7,
+        "legend": {
+          "displayMode": "visible",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "description": "Compares average backup file sizes between different databases and instances"
+    },
+    {
+      "title": "Backup Size Trends Over Time",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "targets": [
+        {
+          "expr": "avg_over_time(\n  (\n    {compose_service=\"mssql-backup-full\"} |= \"created with the size of\" |~ \"\\\\d+ bytes\"\n    | regexp \"Backup of 'mssql_(?P<database>\\\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_[^']+' created with the size of (?P<size_bytes>\\\\d+) bytes\"\n    | label_format size_mb=\"{{div .size_bytes 1048576}}\"\n    | unwrap size_mb\n  )[5m:1m]\n) by (database, instance)",
+          "refId": "A",
+          "legendFormat": "{{database}} ({{instance}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "barAlignment": 0,
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "spanNulls": false,
+            "insertNulls": false,
+            "showPoints": "auto",
+            "pointSize": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "axisLabel": "File Size (MB)",
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "vis": false
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 100
+              },
+              {
+                "color": "red",
+                "value": 500
+              }
+            ]
+          },
+          "unit": "decmbytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "visible",
+          "placement": "bottom"
+        }
+      },
+      "description": "Shows backup file size trends over time by database and instance"
+    },
+    {
+      "title": "Performance Correlation Matrix",
+      "type": "stat",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "targets": [
+        {
+          "expr": "avg(\n  avg_over_time(\n    (\n      {compose_service=\"mssql-backup-full\"} |= \"time taken\" \n      | regexp \"DB Backup for '(?P<database>\\\\w+)' time taken: Hours: (?P<hours>\\\\d+) Minutes: (?P<minutes>\\\\d+) Seconds: (?P<seconds>\\\\d+)\" \n      | label_format duration_seconds=\"{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}\"\n      | unwrap duration_seconds\n    )[$__range]\n  )\n) by (database)",
+          "refId": "A",
+          "legendFormat": "Avg Time: {{database}}"
+        },
+        {
+          "expr": "avg(\n  avg_over_time(\n    (\n      {compose_service=\"mssql-backup-full\"} |= \"created with the size of\" |~ \"\\\\d+ bytes\"\n      | regexp \"Backup of 'mssql_(?P<database>\\\\w+)_[^']+' created with the size of (?P<size_bytes>\\\\d+) bytes\"\n      | label_format size_mb=\"{{div .size_bytes 1048576}}\"\n      | unwrap size_mb\n    )[$__range]\n  )\n) by (database)",
+          "refId": "B",
+          "legendFormat": "Avg Size: {{database}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Avg Time:.*"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-BlPu"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Avg Size:.*"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decmbytes"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "auto",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      },
+      "description": "Shows correlation between execution time and file size by database"
+    },
+    {
+      "title": "Daily Backup Performance Summary",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
+      "targets": [
+        {
+          "expr": "count(\n  count by (database) (\n    count_over_time(\n      {compose_service=\"mssql-backup-full\"} |= \"completed successfully\" [24h]\n    )\n  )\n)",
+          "refId": "A",
+          "legendFormat": "Successful Backups (24h)"
+        },
+        {
+          "expr": "avg(\n  avg_over_time(\n    (\n      {compose_service=\"mssql-backup-full\"} |= \"time taken\" \n      | regexp \"DB Backup for '[^']+' time taken: Hours: (?P<hours>\\\\d+) Minutes: (?P<minutes>\\\\d+) Seconds: (?P<seconds>\\\\d+)\" \n      | label_format duration_seconds=\"{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}\"\n      | unwrap duration_seconds\n    )[24h]\n  )\n)",
+          "refId": "B", 
+          "legendFormat": "Avg Execution Time (24h)"
+        },
+        {
+          "expr": "sum(\n  sum_over_time(\n    (\n      {compose_service=\"mssql-backup-full\"} |= \"created with the size of\" |~ \"\\\\d+ bytes\" \n      | regexp \"Backup of '[^']+' created with the size of (?P<size_bytes>\\\\d+) bytes\" \n      | label_format size_mb=\"{{div .size_bytes 1048576}}\"\n      | unwrap size_mb\n    )[24h]\n  )\n)",
+          "refId": "C",
+          "legendFormat": "Total Backup Size (24h)"
+        },
+        {
+          "expr": "avg(\n  avg_over_time(\n    (\n      {compose_service=\"mssql-backup-full\"} |= \"created with the size of\" |~ \"\\\\d+ bytes\" \n      | regexp \"Backup of '[^']+' created with the size of (?P<size_bytes>\\\\d+) bytes\" \n      | label_format size_mb=\"{{div .size_bytes 1048576}}\"\n      | unwrap size_mb\n    )[24h]\n  )\n)",
+          "refId": "D",
+          "legendFormat": "Avg Backup Size (24h)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Avg Execution Time (24h)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-BlPu"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total Backup Size (24h)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decmbytes"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Avg Backup Size (24h)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decmbytes"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-YlOrRd"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Successful Backups (24h)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "auto",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "description": "Daily summary of backup performance metrics including count, time, and size statistics"
+    }
+  ]
+}

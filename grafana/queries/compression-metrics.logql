@@ -1,0 +1,59 @@
+# LogQL Queries for Compression Ratio Calculation
+# These queries calculate compression efficiency when data is available
+
+# Query 1: Identify compression types from file extensions
+{compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+| regexp "Backup of '(?P<filename>[^']+\\.bak(?P<extension>\\.(zst|gz|bz2)?))' created with the size of (?P<size_bytes>\\d+) bytes"
+| label_format compression_type="{{if .extension}}{{regexReplaceAll \"^\\.\" .extension \"\"}}{{else}}uncompressed{{end}}"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+
+# Query 2: Calculate estimated compression ratio by comparing similar database backups
+# This compares compressed vs uncompressed backups of the same database when available
+{compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+| regexp "Backup of 'mssql_(?P<database>\\w+)_(?P<instance>[^_]+)_[^']+\\.bak(?P<extension>\\.(zst|gz|bz2)?)?' created with the size of (?P<size_bytes>\\d+) bytes"
+| label_format database
+| label_format instance  
+| label_format is_compressed="{{if .extension}}true{{else}}false{{end}}"
+| label_format compression_type="{{if .extension}}{{regexReplaceAll \"^\\.\" .extension \"\"}}{{else}}uncompressed{{end}}"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+
+# Query 3: ZSTD compression efficiency tracking
+{compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+| regexp "Backup of '(?P<filename>[^']+\\.bak\\.zst)' created with the size of (?P<size_bytes>\\d+) bytes"
+| regexp "mssql_(?P<database>\\w+)_(?P<instance>[^_]+)_"
+| label_format compression_type="zstd"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+
+# Query 4: Compare compression efficiency between different algorithms
+{compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+| regexp "Backup of 'mssql_(?P<database>\\w+)_[^']+\\.bak(?P<extension>\\.(zst|gz|bz2))' created with the size of (?P<size_bytes>\\d+) bytes"
+| label_format compression_algorithm="{{regexReplaceAll \"^\\.\" .extension \"\"}}"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+
+# Query 5: Compression ratio estimation (requires manual baseline)
+# This query helps identify compression efficiency by database
+# Note: Actual ratio calculation requires comparing with uncompressed baseline
+{compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+| regexp "Backup of 'mssql_(?P<database>\\w+)_(?P<instance>[^_]+)_[^']+' created with the size of (?P<size_bytes>\\d+) bytes"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+
+# Query 6: Track compression trends over time
+sum by (compression_type) (
+  count_over_time(
+    {compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+    | regexp "Backup of '[^']+\\.bak(?P<extension>\\.(zst|gz|bz2)?)?' created with the size of (?P<size_bytes>\\d+) bytes"
+    | label_format compression_type="{{if .extension}}{{regexReplaceAll \"^\\.\" .extension \"\"}}{{else}}uncompressed{{end}}"
+    [1h]
+  )
+)
+
+# Query 7: Average file size by compression type (for efficiency comparison)
+avg by (compression_type) (
+  avg_over_time(
+    {compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+    | regexp "Backup of '[^']+\\.bak(?P<extension>\\.(zst|gz|bz2)?)?' created with the size of (?P<size_bytes>\\d+) bytes"
+    | label_format compression_type="{{if .extension}}{{regexReplaceAll \"^\\.\" .extension \"\"}}{{else}}uncompressed{{end}}"
+    | label_format size_mb="{{div .size_bytes 1048576}}"
+    | unwrap size_mb [24h]
+  )
+)

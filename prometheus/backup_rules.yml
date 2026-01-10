@@ -1,0 +1,107 @@
+groups:
+  - name: backup_container_metrics
+    interval: 30s
+    rules:
+      # CPU usage rate for backup container
+      - record: backup:container_cpu_usage_rate
+        expr: rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])
+      
+      # Memory usage for backup container
+      - record: backup:container_memory_usage_bytes
+        expr: container_memory_usage_bytes{name="mssql-backup-full"}
+      
+      # Memory usage percentage
+      - record: backup:container_memory_usage_percent
+        expr: (container_memory_usage_bytes{name="mssql-backup-full"} / container_spec_memory_limit_bytes{name="mssql-backup-full"}) * 100
+      
+      # Memory growth rate (leak detection)
+      - record: backup:container_memory_growth_rate
+        expr: rate(container_memory_usage_bytes{name="mssql-backup-full"}[5m])
+      
+      # Memory working set
+      - record: backup:container_memory_working_set
+        expr: container_memory_working_set_bytes{name="mssql-backup-full"}
+      
+      # Disk I/O read rate
+      - record: backup:container_fs_reads_rate
+        expr: rate(container_fs_reads_total{name="mssql-backup-full"}[5m])
+      
+      # Disk I/O write rate  
+      - record: backup:container_fs_writes_rate
+        expr: rate(container_fs_writes_total{name="mssql-backup-full"}[5m])
+      
+      # Disk I/O read bytes rate
+      - record: backup:container_fs_read_bytes_rate
+        expr: rate(container_fs_read_bytes_total{name="mssql-backup-full"}[5m])
+      
+      # Disk I/O write bytes rate
+      - record: backup:container_fs_write_bytes_rate
+        expr: rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])
+      
+      # Total I/O throughput
+      - record: backup:container_total_io_rate
+        expr: rate(container_fs_read_bytes_total{name="mssql-backup-full"}[5m]) + rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])
+      
+      # Total IOPS
+      - record: backup:container_total_iops
+        expr: rate(container_fs_reads_total{name="mssql-backup-full"}[5m]) + rate(container_fs_writes_total{name="mssql-backup-full"}[5m])
+      
+      # I/O latency
+      - record: backup:container_io_latency_ms
+        expr: rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m]) * 1000
+      
+      # Storage utilization percentage
+      - record: backup:container_storage_utilization_percent
+        expr: rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m]) * 100
+      
+      # Network I/O rates
+      - record: backup:container_network_receive_rate
+        expr: rate(container_network_receive_bytes_total{name="mssql-backup-full"}[5m])
+      
+      - record: backup:container_network_transmit_rate
+        expr: rate(container_network_transmit_bytes_total{name="mssql-backup-full"}[5m])
+
+  - name: backup_correlation_metrics
+    interval: 60s
+    rules:
+      # Average CPU during backup windows (assuming backups run around 02:00)
+      - record: backup:avg_cpu_during_backup_window
+        expr: avg_over_time(backup:container_cpu_usage_rate[1h])
+      
+      # Peak memory usage during backup windows
+      - record: backup:peak_memory_during_backup_window
+        expr: max_over_time(backup:container_memory_usage_bytes[1h])
+      
+      # Memory efficiency during backups
+      - record: backup:memory_efficiency_during_backup
+        expr: backup:container_memory_usage_bytes / (backup:container_fs_write_bytes_rate / 1024 / 1024)
+      
+      # Memory leak detection (sustained growth)
+      - record: backup:memory_leak_indicator
+        expr: increase(backup:container_memory_usage_bytes[6h]) > 104857600  # 100MB growth in 6h
+      
+      # CPU efficiency (CPU per MB/s written)
+      - record: backup:cpu_efficiency
+        expr: (backup:container_cpu_usage_rate * 100) / (backup:container_fs_write_bytes_rate / 1024 / 1024)
+      
+      # I/O efficiency (throughput per I/O latency)
+      - record: backup:io_efficiency
+        expr: backup:container_fs_write_bytes_rate / (backup:container_io_latency_ms + 0.001)
+      
+      # Resource bottleneck indicators
+      - record: backup:cpu_bottleneck
+        expr: (backup:container_cpu_usage_rate * 100 > 80) and on() (backup:container_fs_write_bytes_rate < 10485760)
+      
+      - record: backup:memory_bottleneck
+        expr: (backup:container_memory_usage_percent > 80) and on() (backup:container_fs_write_bytes_rate < 10485760)
+      
+      - record: backup:io_bottleneck
+        expr: (backup:container_storage_utilization_percent > 80) and on() (backup:container_fs_write_bytes_rate < 10485760)
+      
+      # Overall resource efficiency score
+      - record: backup:resource_efficiency_score
+        expr: backup:container_fs_write_bytes_rate / ((backup:container_cpu_usage_rate * 100) + (backup:container_memory_usage_percent) + (backup:container_storage_utilization_percent))
+      
+      # Total I/O during backup windows
+      - record: backup:total_io_bytes_during_backup_window
+        expr: increase(container_fs_read_bytes_total{name="mssql-backup-full"}[1h]) + increase(container_fs_write_bytes_total{name="mssql-backup-full"}[1h])

@@ -1,0 +1,80 @@
+# I/O Metrics Queries for Backup Container Monitoring
+
+# Basic I/O rates
+rate(container_fs_read_bytes_total{name="mssql-backup-full"}[5m])
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])
+
+# I/O operations per second (IOPS)
+rate(container_fs_reads_total{name="mssql-backup-full"}[5m])
+rate(container_fs_writes_total{name="mssql-backup-full"}[5m])
+
+# Total I/O throughput
+rate(container_fs_read_bytes_total{name="mssql-backup-full"}[5m]) + 
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])
+
+# Total IOPS
+rate(container_fs_reads_total{name="mssql-backup-full"}[5m]) + 
+rate(container_fs_writes_total{name="mssql-backup-full"}[5m])
+
+# I/O latency and wait times
+rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m]) * 1000
+rate(container_fs_io_time_weighted_seconds_total{name="mssql-backup-full"}[5m]) * 1000
+
+# Average I/O size
+rate(container_fs_read_bytes_total{name="mssql-backup-full"}[5m]) / 
+rate(container_fs_reads_total{name="mssql-backup-full"}[5m])
+
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) / 
+rate(container_fs_writes_total{name="mssql-backup-full"}[5m])
+
+# I/O during backup operations (when writes are active)
+rate(container_fs_read_bytes_total{name="mssql-backup-full"}[5m])
+and on() 
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) > 0
+
+# Peak I/O rates
+max_over_time(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])[$__range])
+max_over_time(rate(container_fs_read_bytes_total{name="mssql-backup-full"}[5m])[$__range])
+
+# I/O efficiency (bytes per operation)
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) / 
+rate(container_fs_writes_total{name="mssql-backup-full"}[5m])
+
+# Cumulative I/O during backup windows
+increase(container_fs_write_bytes_total{name="mssql-backup-full"}[1h])
+increase(container_fs_read_bytes_total{name="mssql-backup-full"}[1h])
+
+# I/O queue depth approximation
+rate(container_fs_io_time_weighted_seconds_total{name="mssql-backup-full"}[5m]) / 
+rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m])
+
+# Storage utilization percentage
+rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m]) * 100
+
+# I/O patterns during different backup phases
+# High write activity (backup creation)
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) > 10485760  # > 10MB/s
+
+# High read activity (backup verification)
+rate(container_fs_read_bytes_total{name="mssql-backup-full"}[5m]) > 10485760   # > 10MB/s
+
+# I/O correlation with backup size
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])
+and on()
+increase(container_fs_write_bytes_total{name="mssql-backup-full"}[1h]) > 100000000  # > 100MB total
+
+# Sequential vs Random I/O approximation (large vs small operations)
+# Large operations (likely sequential)
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) / 
+rate(container_fs_writes_total{name="mssql-backup-full"}[5m]) > 65536  # > 64KB per op
+
+# Small operations (likely random)
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) / 
+rate(container_fs_writes_total{name="mssql-backup-full"}[5m]) < 4096   # < 4KB per op
+
+# I/O bottleneck detection
+rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m]) > 0.8  # > 80% utilization
+
+# Network I/O for comparison
+rate(container_network_receive_bytes_total{name="mssql-backup-full"}[5m])
+rate(container_network_transmit_bytes_total{name="mssql-backup-full"}[5m])

@@ -1,0 +1,76 @@
+{
+  "title": "Compression Efficiency Analysis",
+  "type": "table",
+  "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 16
+  },
+  "targets": [
+    {
+      "expr": "{compose_service=\"mssql-backup-full\"} |= \"created with the size of\" |~ \"\\\\d+ bytes\" | regexp \"Backup of 'mssql_(?P<database>\\\\w+)_[^']+\\\\.bak(?P<extension>\\\\.(zst|gz|bz2)?)?' created with the size of (?P<size_bytes>\\\\d+) bytes\" | label_format compression_type=\"{{if .extension}}{{regexReplaceAll \\\"^\\\\.\\\" .extension \\\"\\\"}}{{else}}uncompressed{{end}}\" | label_format size_mb=\"{{div .size_bytes 1048576}}\"",
+      "refId": "A",
+      "legendFormat": "{{database}} - {{compression_type}}"
+    }
+  ],
+  "fieldConfig": {
+    "defaults": {
+      "custom": {
+        "displayMode": "table",
+        "filterable": true
+      },
+      "mappings": [],
+      "thresholds": {
+        "mode": "absolute",
+        "steps": [
+          {
+            "color": "green",
+            "value": null
+          }
+        ]
+      }
+    },
+    "overrides": [
+      {
+        "matcher": {
+          "id": "byName",
+          "options": "size_mb"
+        },
+        "properties": [
+          {
+            "id": "displayName",
+            "value": "Size (MB)"
+          },
+          {
+            "id": "unit",
+            "value": "decbytes"
+          }
+        ]
+      },
+      {
+        "matcher": {
+          "id": "byName", 
+          "options": "compression_type"
+        },
+        "properties": [
+          {
+            "id": "displayName",
+            "value": "Compression"
+          }
+        ]
+      }
+    ]
+  },
+  "options": {
+    "showHeader": true,
+    "sortBy": [
+      {
+        "desc": false,
+        "displayName": "Database"
+      }
+    ]
+  },
+  "pluginVersion": "8.0.0",
+  "description": "Shows backup file sizes by database and compression type. Lower sizes for compressed files indicate better compression efficiency."
+}

@@ -4,26 +4,25 @@
 x-sqlserver-common: &sqlserver-common
   image: mcr.microsoft.com/mssql/server:2022-latest
   restart: unless-stopped
-
-  environment:
-    ACCEPT_EULA: "Y"
-    MSSQL_SA_PASSWORD: "${SA_PASSWORD}"
-    MSSQL_PID: "Developer"
-    MSSQL_COLLATION: "Latin1_General_CI_AS"
-    EMUNAH_USER: "${EMUNAH_USER}"
-    EMUNAH_PASSWORD: "${EMUNAH_PASSWORD}"
-
   networks:
     - sql-network
-
   command: ["/bin/bash", "/entrypoint-wrapper/docker-entrypoint.sh"]
-
   healthcheck:
     test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "${SA_PASSWORD}", "-C", "-Q", "SELECT 1"]
     interval: 30s
     timeout: 10s
     retries: 3
     start_period: 300s
+
+# Configuración común de variables de entorno para SQL Server
+x-sqlserver-environment: &sqlserver-environment
+  ACCEPT_EULA: "Y"
+  MSSQL_SA_PASSWORD: "${SA_PASSWORD}"
+  MSSQL_PID: "Developer"
+  MSSQL_COLLATION: "Latin1_General_CI_AS"
+  EMUNAH_USER: "${EMUNAH_USER}"
+  EMUNAH_PASSWORD: "${EMUNAH_PASSWORD}"
+  TMPDIR: /tmp/backups
 
 
 # ---------------------------------------------------------
@@ -44,6 +43,9 @@ services:
       - provincia_dev_data:/var/opt/mssql
       - ./config/init-scripts:/init-scripts
       - ./entrypoint-wrapper:/entrypoint-wrapper
+      - sql_backups:/tmp/backups
+    environment:
+      <<: *sqlserver-environment
 
   sql22-provincia-qa:
     <<: *sqlserver-common
@@ -54,6 +56,9 @@ services:
       - provincia_qa_data:/var/opt/mssql
       - ./config/init-scripts:/init-scripts
       - ./entrypoint-wrapper:/entrypoint-wrapper
+      - sql_backups:/tmp/backups
+    environment:
+      <<: *sqlserver-environment
 
   sql22-supervielle-dev:
     <<: *sqlserver-common
@@ -64,6 +69,9 @@ services:
       - supervielle_dev_data:/var/opt/mssql
       - ./config/init-scripts:/init-scripts
       - ./entrypoint-wrapper:/entrypoint-wrapper
+      - sql_backups:/tmp/backups
+    environment:
+      <<: *sqlserver-environment
 
   sql22-supervielle-qa:
     <<: *sqlserver-common
@@ -74,6 +82,9 @@ services:
       - supervielle_qa_data:/var/opt/mssql
       - ./config/init-scripts:/init-scripts
       - ./entrypoint-wrapper:/entrypoint-wrapper
+      - sql_backups:/tmp/backups
+    environment:
+      <<: *sqlserver-environment
 
   sql22-patagonia-dev:
     <<: *sqlserver-common
@@ -84,6 +95,9 @@ services:
       - patagonia_dev_data:/var/opt/mssql
       - ./config/init-scripts:/init-scripts
       - ./entrypoint-wrapper:/entrypoint-wrapper
+      - sql_backups:/tmp/backups
+    environment:
+      <<: *sqlserver-environment
 
   sql22-patagonia-qa:
     <<: *sqlserver-common
@@ -94,12 +108,41 @@ services:
       - patagonia_qa_data:/var/opt/mssql
       - ./config/init-scripts:/init-scripts
       - ./entrypoint-wrapper:/entrypoint-wrapper
+      - sql_backups:/tmp/backups
+    environment:
+      <<: *sqlserver-environment
+
+  sql22-provincia-fondos-dev:
+    <<: *sqlserver-common
+    container_name: sql22-provincia-fondos-dev
+    ports:
+      - "14337:1433"
+    volumes:
+      - provincia_fondos_dev_data:/var/opt/mssql
+      - ./config/init-scripts:/init-scripts
+      - ./entrypoint-wrapper:/entrypoint-wrapper
+      - sql_backups:/tmp/backups
+    environment:
+      <<: *sqlserver-environment
+
+  sql22-provincia-fondos-qa:
+    <<: *sqlserver-common
+    container_name: sql22-provincia-fondos-qa
+    ports:
+      - "14338:1433"
+    volumes:
+      - provincia_fondos_qa_data:/var/opt/mssql
+      - ./config/init-scripts:/init-scripts
+      - ./entrypoint-wrapper:/entrypoint-wrapper
+      - sql_backups:/tmp/backups
+    environment:
+      <<: *sqlserver-environment
+
   mssql-backup-full:
     image: tiredofit/db-backup:latest
     container_name: mssql-backup-full
     restart: unless-stopped
-
-#    command: ["/bin/bash", "/entrypoint-wrapper/backup-wrapper.sh"]
+    user: "10001:0"
 
     depends_on:
       - sql22-provincia-dev
@@ -108,77 +151,202 @@ services:
       - sql22-supervielle-qa
       - sql22-patagonia-dev
       - sql22-patagonia-qa
+      - sql22-provincia-fondos-dev
+      - sql22-provincia-fondos-qa
 
-    logging:
-      driver: loki
-      options:
-        loki-url: "http://loki:3100/loki/api/v1/push"
-        labels: "container"
-        env: "RESULT"
+    # logging:
+    #   driver: loki
+    #   options:
+    #     loki-url: "http://loki:3100/loki/api/v1/push"
+    #     loki-external-labels: "service=mssql-backup,component=backup-system,environment=production"
+    #     loki-pipeline-stages: |
+    #       - regex:
+    #           expression: '(?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \[(?P<level>\w+)\] (?P<message>.*)'
+    #       - labels:
+    #           level:
+    #           timestamp:
+    #       - timestamp:
+    #           source: timestamp
+    #           format: '2006-01-02 15:04:05'
+
+    env_file:
+      - .env
 
     environment:
+      # Configuración general optimizada según requirements 2.1, 2.2, 2.3, 2.4, 2.5
+      MODE: AUTO
+      DEBUG_MODE: TRUE
+      TMPDIR: /tmp/backups
+      TEMP_PATH: /tmp/backups
+      CONTAINER_ENABLE_MONITORING: FALSE
+      
+      # Configuración de usuarios para compatibilidad con SQL Server containers
+      USER_DBBACKUP: 10001     # Run as mssql user to match SQL Server containers
+      GROUP_DBBACKUP: 0        # Keep root group for file access
+      
+      # Configuración de logging detallado para troubleshooting
+      DEFAULT_LOG_LEVEL: DEBUG
+      LOG_PATH: /logs
+      LOG_TYPE: FILE
+      
+      # Configuración DEFAULT_* globales según design document
+      DEFAULT_BACKUP_LOCATION: FILESYSTEM
+      DEFAULT_FILESYSTEM_PATH: /backup
+      DEFAULT_COMPRESSION: ZSTD
+      DEFAULT_COMPRESSION_LEVEL: 3
+      DEFAULT_CLEANUP_TIME: 21600  # 15 días en minutos (15 * 24 * 60)
+      DEFAULT_ENABLE_PARALLEL_COMPRESSION: TRUE
+      DEFAULT_PARALLEL_COMPRESSION_THREADS: 0  # 0 = auto-detect core count
+      
+      # Configuración de programación de backups
+      DEFAULT_BACKUP_INTERVAL: 1440  # Diario en minutos
+      DEFAULT_BACKUP_BEGIN: "0200"   # 2:00 AM
+      
+      # Configuración de retención optimizada
+      DEFAULT_CLEANUP_ONLY_ON_SUCCESS: TRUE
+      DEFAULT_PRESERVE_LATEST: TRUE
+      
+      # Configuración de conectividad y verificación
+      DEFAULT_SKIP_AVAILABILITY_CHECK: FALSE
+      DEFAULT_CHECKSUM: MD5
+      DEFAULT_CREATE_LATEST_SYMLINK: TRUE
+      
+      # Configuración de permisos de archivos
+      DEFAULT_FILESYSTEM_PERMISSION: 600
+      DEFAULT_FILESYSTEM_PATH_PERMISSION: 700
+      
+      # Configuración de notificaciones por email
+      ENABLE_NOTIFICATIONS: TRUE
+      NOTIFICATION_TYPE: EMAIL
+      MAIL_FROM: ${BACKUP_MAIL_FROM:-backups@sqlservers.local}
+      MAIL_TO: ${BACKUP_MAIL_TO:-admin@sqlservers.local}
+      SMTP_HOST: ${BACKUP_SMTP_HOST:-localhost}
+      SMTP_PORT: ${BACKUP_SMTP_PORT:-587}
+      SMTP_USER: ${BACKUP_SMTP_USER}
+      SMTP_PASS: ${BACKUP_SMTP_PASS}
+      SMTP_TLS: ${BACKUP_SMTP_TLS:-on}
+      SMTP_STARTTLS: ${BACKUP_SMTP_STARTTLS:-on}
+      
+      # Configuración de alertas para fallos repetidos
+      NOTIFICATION_SKIP_SAME: TRUE
+      NOTIFICATION_SKIP_SAME_HOURS: 1
+      SEND_NOTIFICATION_ON_BACKUP_SUCCESS: FALSE
+      SEND_NOTIFICATION_ON_BACKUP_ERROR: TRUE
+      SEND_NOTIFICATION_ON_BACKUP_WARNING: TRUE
+
+      # DB01 - Provincia Dev (Requirements 11.1, 11.2)
+      # Note: Now backing up TestDB for testing purposes
       DB01_TYPE: mssql
       DB01_HOST: sql22-provincia-dev
-      DB01_NAME: provincia-dev
+      DB01_NAME: TestDB
       DB01_USER: sa
       DB01_PASS: ${SA_PASSWORD}
+      DB01_PORT: 1433
+      DB01_SPLIT_DB: TRUE
+      DB01_FILESYSTEM_PATH: /backup/provincia-dev
 
+      # DB02 - Provincia QA (Requirements 11.3)
+      # Note: No user databases exist yet - backup will be skipped
       DB02_TYPE: mssql
       DB02_HOST: sql22-provincia-qa
-      DB02_NAME: provincia-qa
+      DB02_NAME: ""
       DB02_USER: sa
       DB02_PASS: ${SA_PASSWORD}
+      DB02_PORT: 1433
+      DB02_SPLIT_DB: TRUE
+      DB02_FILESYSTEM_PATH: /backup/provincia-qa
 
+      # DB03 - Supervielle Dev - ApiBantotalDb (Requirements 11.4)
       DB03_TYPE: mssql
       DB03_HOST: sql22-supervielle-dev
-      DB03_NAME: supervielle-dev
+      DB03_NAME: ApiBantotalDb
       DB03_USER: sa
       DB03_PASS: ${SA_PASSWORD}
+      DB03_PORT: 1433
+      DB03_SPLIT_DB: TRUE
+      DB03_FILESYSTEM_PATH: /backup/supervielle-dev
 
+      # DB07 - Supervielle Dev - ApiLogDb (Requirements 11.4)
+      DB07_TYPE: mssql
+      DB07_HOST: sql22-supervielle-dev
+      DB07_NAME: ApiLogDb
+      DB07_USER: sa
+      DB07_PASS: ${SA_PASSWORD}
+      DB07_PORT: 1433
+      DB07_SPLIT_DB: TRUE
+      DB07_FILESYSTEM_PATH: /backup/supervielle-dev
+
+      # DB08 - Supervielle Dev - Trade10 (Requirements 11.4)
+      DB08_TYPE: mssql
+      DB08_HOST: sql22-supervielle-dev
+      DB08_NAME: Trade10
+      DB08_USER: sa
+      DB08_PASS: ${SA_PASSWORD}
+      DB08_PORT: 1433
+      DB08_SPLIT_DB: TRUE
+      DB08_FILESYSTEM_PATH: /backup/supervielle-dev
+
+      # DB04 - Supervielle QA (Requirements 11.5)
+      # Note: No user databases exist yet - backup will be skipped
       DB04_TYPE: mssql
       DB04_HOST: sql22-supervielle-qa
-      DB04_NAME: supervielle-qa
+      DB04_NAME: ""
       DB04_USER: sa
       DB04_PASS: ${SA_PASSWORD}
+      DB04_PORT: 1433
+      DB04_SPLIT_DB: TRUE
+      DB04_FILESYSTEM_PATH: /backup/supervielle-qa
 
+      # DB05 - Patagonia Dev (Requirements 11.6)
+      # Note: No user databases exist yet - backup will be skipped
       DB05_TYPE: mssql
       DB05_HOST: sql22-patagonia-dev
-      DB05_NAME: patagonia-dev
+      DB05_NAME: ""
       DB05_USER: sa
       DB05_PASS: ${SA_PASSWORD}
+      DB05_PORT: 1433
+      DB05_SPLIT_DB: TRUE
+      DB05_FILESYSTEM_PATH: /backup/patagonia-dev
 
+      # DB06 - Patagonia QA (Requirements 11.7)
+      # Note: No user databases exist yet - backup will be skipped
       DB06_TYPE: mssql
       DB06_HOST: sql22-patagonia-qa
-      DB06_NAME: patagonia-qa
+      DB06_NAME: ""
       DB06_USER: sa
       DB06_PASS: ${SA_PASSWORD}
+      DB06_PORT: 1433
+      DB06_SPLIT_DB: TRUE
+      DB06_FILESYSTEM_PATH: /backup/patagonia-qa
 
-      # Backup FULL diario
-      BACKUP_JOB: "TRUE"
-      BACKUP_STRATEGY: FULL
-      BACKUP_LOCATION: /backup
-      BACKUP_DAILY: "1"
-      BACKUP_DAILY_TIME: "02:00"
+      # DB09 - Provincia Fondos Dev
+      DB09_TYPE: mssql
+      DB09_HOST: sql22-provincia-fondos-dev
+      DB09_NAME: TestDB_ProvinciaFondos
+      DB09_USER: sa
+      DB09_PASS: ${SA_PASSWORD}
+      DB09_PORT: 1433
+      DB09_SPLIT_DB: TRUE
+      DB09_FILESYSTEM_PATH: /backup/provincia-fondos-dev
 
-      # Retención
-      DB01_CLEANUP_TIME: 7
-      DB02_CLEANUP_TIME: 7
-      DB03_CLEANUP_TIME: 7
-      DB04_CLEANUP_TIME: 7
-      DB05_CLEANUP_TIME: 7
-      DB06_CLEANUP_TIME: 7
-
-      RESULT: "success"
+      # DB10 - Provincia Fondos QA
+      # Note: No user databases exist yet - backup will be skipped
+      DB10_TYPE: mssql
+      DB10_HOST: sql22-provincia-fondos-qa
+      DB10_NAME: ""
+      DB10_USER: sa
+      DB10_PASS: ${SA_PASSWORD}
+      DB10_PORT: 1433
+      DB10_SPLIT_DB: TRUE
+      DB10_FILESYSTEM_PATH: /backup/provincia-fondos-qa
 
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - ./entrypoint-wrapper:/entrypoint-wrapper
-      - ./backups/provincia-dev:/backup/provincia-dev
-      - ./backups/provincia-qa:/backup/provincia-qa
-      - ./backups/supervielle-dev:/backup/supervielle-dev
-      - ./backups/supervielle-qa:/backup/supervielle-qa
-      - ./backups/patagonia-dev:/backup/patagonia-dev
-      - ./backups/patagonia-qa:/backup/patagonia-qa
+      - ./backups:/backup
+      - ./logs:/logs
+      - ./scripts/backup-hooks/pre:/assets/scripts/pre
+      - ./scripts/backup-hooks/post:/assets/scripts/post
+      - sql_backups:/tmp/backups
+      - prometheus_metrics:/metrics
 
     networks:
       - sql-network
@@ -209,46 +377,109 @@ services:
   # LOGGING STACK → LOKI + PROMTAIL + GRAFANA
   # ---------------------------------------------------------
 
-  loki:
-    image: grafana/loki:latest
-    container_name: loki
-    restart: unless-stopped
-    ports:
-      - "3100:3100"
-    command: -config.file=/etc/loki/local-config.yaml
-#    volumes:
-#      - loki-wal:/wal
-#      - loki:/loki
-#      - ./loki-config/local-config.yaml:/etc/loki/local-config.yaml:ro
-    networks:
-      - sql-network
+  # loki:
+  #   image: grafana/loki:latest
+  #   container_name: loki
+  #   restart: unless-stopped
+  #   ports:
+  #     - "3100:3100"
+  #   command: -config.file=/etc/loki/local-config.yaml
+  #   volumes:
+  #     - loki_data:/loki
+  #     - ./loki-config/loki-config.yaml:/etc/loki/local-config.yaml:ro
+  #   networks:
+  #     - sql-network
 
-  promtail:
-    image: grafana/promtail:latest
-    container_name: promtail
-    restart: unless-stopped
-    command: -config.file=/etc/promtail/config.yml
-    volumes:
-      - /var/log:/var/log
-#      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-#      - /var/run/docker.sock:/var/run/docker.sock
-#      - ./promtail/config.yml:/etc/promtail/config.yml
-    networks:
-      - sql-network
+  # promtail:
+  #   image: grafana/promtail:latest
+  #   container_name: promtail
+  #   restart: unless-stopped
+  #   command: -config.file=/etc/promtail/config.yml
+  #   volumes:
+  #     - /var/log:/var/log:ro
+  #     - /var/lib/docker/containers:/var/lib/docker/containers:ro
+  #     - /var/run/docker.sock:/var/run/docker.sock:ro
+  #     - ./promtail/promtail-config.yaml:/etc/promtail/config.yml:ro
+  #     - ./logs:/backup-logs:ro
+  #   networks:
+  #     - sql-network
 
-  grafana:
-    image: grafana/grafana:latest
-    container_name: grafana
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
-    environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
-    volumes:
-      - grafana_data:/var/lib/grafana
-    networks:
-      - sql-network
+  # # ---------------------------------------------------------
+  # # METRICS STACK → PROMETHEUS + CADVISOR + NODE EXPORTER
+  # # ---------------------------------------------------------
+
+  # prometheus:
+  #   image: prom/prometheus:latest
+  #   container_name: prometheus
+  #   restart: unless-stopped
+  #   ports:
+  #     - "9090:9090"
+  #   command:
+  #     - '--config.file=/etc/prometheus/prometheus.yml'
+  #     - '--storage.tsdb.path=/prometheus'
+  #     - '--web.console.libraries=/etc/prometheus/console_libraries'
+  #     - '--web.console.templates=/etc/prometheus/consoles'
+  #     - '--storage.tsdb.retention.time=30d'
+  #     - '--web.enable-lifecycle'
+  #   volumes:
+  #     - prometheus_data:/prometheus
+  #     - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+  #     - ./prometheus/backup_rules.yml:/etc/prometheus/backup_rules.yml:ro
+  #     - prometheus_metrics:/metrics:ro
+  #   networks:
+  #     - sql-network
+
+  # cadvisor:
+  #   image: gcr.io/cadvisor/cadvisor:latest
+  #   container_name: cadvisor
+  #   restart: unless-stopped
+  #   ports:
+  #     - "8081:8080"
+  #   volumes:
+  #     - /:/rootfs:ro
+  #     - /var/run:/var/run:ro
+  #     - /sys:/sys:ro
+  #     - /var/lib/docker/:/var/lib/docker:ro
+  #     - /dev/disk/:/dev/disk:ro
+  #   privileged: true
+  #   devices:
+  #     - /dev/kmsg
+  #   networks:
+  #     - sql-network
+
+  # node-exporter:
+  #   image: prom/node-exporter:latest
+  #   container_name: node-exporter
+  #   restart: unless-stopped
+  #   ports:
+  #     - "9100:9100"
+  #   command:
+  #     - '--path.procfs=/host/proc'
+  #     - '--path.rootfs=/rootfs'
+  #     - '--path.sysfs=/host/sys'
+  #     - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+  #     - '--collector.textfile.directory=/metrics'
+  #   volumes:
+  #     - /proc:/host/proc:ro
+  #     - /sys:/host/sys:ro
+  #     - /:/rootfs:ro
+  #     - prometheus_metrics:/metrics:ro
+  #   networks:
+  #     - sql-network
+
+  # grafana:
+  #   image: grafana/grafana:latest
+  #   container_name: grafana
+  #   restart: unless-stopped
+  #   ports:
+  #     - "3000:3000"
+  #   environment:
+  #     GF_SECURITY_ADMIN_USER: admin
+  #     GF_SECURITY_ADMIN_PASSWORD: admin
+  #   volumes:
+  #     - grafana_data:/var/lib/grafana
+  #   networks:
+  #     - sql-network
 
 
 # ---------------------------------------------------------
@@ -256,12 +487,18 @@ services:
 # ---------------------------------------------------------
 volumes:
   grafana_data:
+  loki_data:
+  prometheus_data:
+  prometheus_metrics:
   provincia_dev_data:
   provincia_qa_data:
   supervielle_dev_data:
   supervielle_qa_data:
   patagonia_dev_data:
   patagonia_qa_data:
+  provincia_fondos_dev_data:
+  provincia_fondos_qa_data:
+  sql_backups:
 #  loki-wal:
 #  loki-data:
 

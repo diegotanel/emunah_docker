@@ -1,0 +1,167 @@
+{
+  "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+  },
+  "fieldConfig": {
+    "defaults": {
+      "color": {
+        "mode": "palette-classic"
+      },
+      "custom": {
+        "axisCenteredZero": false,
+        "axisColorMode": "text",
+        "axisLabel": "Resource Usage",
+        "axisPlacement": "auto",
+        "barAlignment": 0,
+        "drawStyle": "line",
+        "fillOpacity": 20,
+        "gradientMode": "opacity",
+        "hideFrom": {
+          "legend": false,
+          "tooltip": false,
+          "vis": false
+        },
+        "insertNulls": false,
+        "lineInterpolation": "smooth",
+        "lineWidth": 2,
+        "pointSize": 5,
+        "scaleDistribution": {
+          "type": "linear"
+        },
+        "showPoints": "never",
+        "spanNulls": false,
+        "stacking": {
+          "group": "A",
+          "mode": "none"
+        },
+        "thresholdsStyle": {
+          "mode": "area"
+        }
+      },
+      "mappings": [],
+      "thresholds": {
+        "mode": "absolute",
+        "steps": [
+          {
+            "color": "transparent",
+            "value": null
+          },
+          {
+            "color": "red",
+            "value": 80
+          }
+        ]
+      },
+      "unit": "percent"
+    },
+    "overrides": [
+      {
+        "matcher": {
+          "id": "byRegexp",
+          "options": ".*Backup Window.*"
+        },
+        "properties": [
+          {
+            "id": "color",
+            "value": {
+              "mode": "fixed",
+              "fixedColor": "orange"
+            }
+          },
+          {
+            "id": "custom.fillOpacity",
+            "value": 30
+          }
+        ]
+      }
+    ]
+  },
+  "gridPos": {
+    "h": 8,
+    "w": 24,
+    "x": 0,
+    "y": 48
+  },
+  "id": 17,
+  "options": {
+    "legend": {
+      "calcs": [
+        "lastNotNull",
+        "max",
+        "mean"
+      ],
+      "displayMode": "table",
+      "placement": "bottom",
+      "showLegend": true
+    },
+    "tooltip": {
+      "mode": "multi",
+      "sort": "none"
+    }
+  },
+  "targets": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "editorMode": "code",
+      "expr": "avg_over_time(rate(container_cpu_usage_seconds_total{name=\"mssql-backup-full\"}[5m])[1h:5m]) * 100",
+      "interval": "",
+      "legendFormat": "Average CPU (1h window)",
+      "range": true,
+      "refId": "A"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "editorMode": "code",
+      "expr": "max_over_time(rate(container_cpu_usage_seconds_total{name=\"mssql-backup-full\"}[5m])[1h:5m]) * 100",
+      "interval": "",
+      "legendFormat": "Peak CPU (1h window)",
+      "range": true,
+      "refId": "B"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "editorMode": "code",
+      "expr": "(avg_over_time(container_memory_usage_bytes{name=\"mssql-backup-full\"}[1h]) / container_spec_memory_limit_bytes{name=\"mssql-backup-full\"}) * 100",
+      "interval": "",
+      "legendFormat": "Average Memory % (1h window)",
+      "range": true,
+      "refId": "C"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "editorMode": "code",
+      "expr": "avg_over_time(rate(container_fs_io_time_seconds_total{name=\"mssql-backup-full\"}[5m])[1h:5m]) * 100",
+      "interval": "",
+      "legendFormat": "Average Storage Utilization % (1h window)",
+      "range": true,
+      "refId": "D"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "editorMode": "code",
+      "expr": "(rate(container_cpu_usage_seconds_total{name=\"mssql-backup-full\"}[5m]) * 100) and on() (hour() >= 1 and hour() <= 4)",
+      "interval": "",
+      "legendFormat": "CPU During Backup Window (01:00-04:00)",
+      "range": true,
+      "refId": "E"
+    }
+  ],
+  "title": "Daily Resource Usage Patterns",
+  "type": "timeseries"
+}

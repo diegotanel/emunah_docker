@@ -1,0 +1,91 @@
+# LogQL Query Templates for Error Investigation
+# These queries filter logs to show only ERROR and WARN level messages
+# Requirements: 6.2
+
+# Template 1: Show only ERROR level logs
+{compose_service="mssql-backup-full"} |~ "\\[error\\]"
+
+# Template 2: Show only WARN level logs  
+{compose_service="mssql-backup-full"} |~ "\\[warn\\]"
+
+# Template 3: Show both ERROR and WARN level logs
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]"
+
+# Template 4: Show ERROR and WARN logs with parsed structure
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]"
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[(?P<level>error|warn)\\] (?P<message>.*)"
+| line_format "{{.timestamp}} [{{upper .level}}] {{.message}}"
+
+# Template 5: Show ERROR and WARN logs for specific instance
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]" |~ "${instance}"
+
+# Template 6: Show ERROR and WARN logs with database context
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]"
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[(?P<level>error|warn)\\] (?P<message>.*(?P<database>ApiBantotalDb|ApiLogDb|Trade10).*)"
+
+# Template 7: Show ERROR logs with backup operation context
+{compose_service="mssql-backup-full"} |~ "\\[error\\]" |~ "(backup|dump|restore)"
+
+# Template 8: Show WARN logs with backup operation context
+{compose_service="mssql-backup-full"} |~ "\\[warn\\]" |~ "(backup|dump|restore)"
+
+# Template 9: Show ERROR and WARN logs with connection issues
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]" |~ "(connection|connect|timeout|network)"
+
+# Template 10: Show ERROR and WARN logs with file system issues
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]" |~ "(file|disk|space|permission|write|read)"
+
+# Template 11: Show ERROR and WARN logs with SQL Server specific issues
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]" |~ "(sql|mssql|database|login|auth)"
+
+# Template 12: Show ERROR and WARN logs with detailed parsing and labeling
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]"
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[(?P<level>error|warn)\\] (?P<message>.*)"
+| label_format severity="{{if eq .level \"error\"}}HIGH{{else}}MEDIUM{{end}}"
+| line_format "{{.timestamp}} [{{upper .level}}] [{{.severity}}] {{.message}}"
+
+# Template 13: Count ERROR and WARN logs over time
+count_over_time({compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]" [5m])
+
+# Template 14: Show ERROR and WARN logs grouped by level
+sum by (level) (
+  count_over_time(
+    {compose_service="mssql-backup-full"} |~ "\\[(?P<level>error|warn)\\]" [1h]
+  )
+)
+
+# Template 15: Show recent ERROR and WARN logs (last 1 hour)
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]" [1h]
+
+# Template 16: Show ERROR and WARN logs with backup failure context
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]" |~ "(fail|failed|failure|abort|cancel)"
+
+# Template 17: Show ERROR and WARN logs with script execution issues
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]" |~ "(script|hook|pre|post)"
+
+# Template 18: Show ERROR and WARN logs with compression issues
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]" |~ "(compress|zstd|gzip|zip)"
+
+# Template 19: Show ERROR and WARN logs with detailed error categorization
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]"
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[(?P<level>error|warn)\\] (?P<message>.*)"
+| label_format error_category="{{if regexMatch \"(connection|connect|timeout|network)\" .message}}CONNECTIVITY{{else if regexMatch \"(file|disk|space|permission)\" .message}}FILESYSTEM{{else if regexMatch \"(sql|database|login|auth)\" .message}}DATABASE{{else if regexMatch \"(script|hook)\" .message}}SCRIPT{{else}}OTHER{{end}}"
+
+# Template 20: Show ERROR and WARN logs with time-based filtering
+{compose_service="mssql-backup-full"} |~ "\\[(error|warn)\\]" [$__range]
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[(?P<level>error|warn)\\] (?P<message>.*)"
+
+# Example Usage in Grafana Explore:
+# 1. Copy any template above
+# 2. Replace ${instance} with actual instance name if using instance-specific templates
+# 3. Adjust time range as needed using [$__range] or specific time ranges like [1h], [24h]
+# 4. Run query to see error and warning logs
+
+# Common Error Patterns to Look For:
+# - Connection timeouts
+# - Authentication failures  
+# - Disk space issues
+# - Permission problems
+# - SQL Server errors
+# - Backup operation failures
+# - Script execution errors

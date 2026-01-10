@@ -1,0 +1,98 @@
+{
+  "uid": "size-anomaly-alert",
+  "title": "Backup Size Anomaly Alert",
+  "condition": "C",
+  "data": [
+    {
+      "refId": "A",
+      "queryType": "loki",
+      "model": {
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "editorMode": "code",
+        "expr": "avg_over_time(({compose_service=\"mssql-backup-full\"} |= \"created with the size of\" | regexp \"Backup of 'mssql_(?P<database>\\\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_[^']+' created with the size of (?P<size_bytes>\\\\d+) bytes\" | label_format size_mb=\"{{div .size_bytes 1048576}}\" | unwrap size_mb)[24h])",
+        "intervalMs": 3600000,
+        "maxDataPoints": 43200,
+        "refId": "A"
+      }
+    },
+    {
+      "refId": "B",
+      "queryType": "loki",
+      "model": {
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "editorMode": "code",
+        "expr": "avg_over_time(({compose_service=\"mssql-backup-full\"} |= \"created with the size of\" | regexp \"Backup of 'mssql_(?P<database>\\\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_[^']+' created with the size of (?P<size_bytes>\\\\d+) bytes\" | label_format size_mb=\"{{div .size_bytes 1048576}}\" | unwrap size_mb)[7d])",
+        "intervalMs": 3600000,
+        "maxDataPoints": 43200,
+        "refId": "B"
+      }
+    },
+    {
+      "refId": "C",
+      "queryType": "",
+      "model": {
+        "conditions": [
+          {
+            "evaluator": {
+              "params": [0.5],
+              "type": "gt"
+            },
+            "operator": {
+              "type": "and"
+            },
+            "query": {
+              "params": ["C"]
+            },
+            "reducer": {
+              "params": [],
+              "type": "last"
+            },
+            "type": "query"
+          }
+        ],
+        "datasource": {
+          "type": "__expr__",
+          "uid": "__expr__"
+        },
+        "expression": "abs($A - $B) / $B",
+        "hide": false,
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "refId": "C",
+        "type": "math"
+      }
+    }
+  ],
+  "noDataState": "NoData",
+  "execErrState": "Alerting",
+  "for": "10m",
+  "annotations": {
+    "description": "Backup size has changed significantly (>50%) compared to the 7-day average. This may indicate database issues or corruption. Current: {{$values.A.Value}}MB, 7-day avg: {{$values.B.Value}}MB, Change: {{printf \"%.1f\" (mul $values.C.Value 100)}}%",
+    "summary": "Backup size anomaly detected for {{$labels.database}} on {{$labels.instance}}",
+    "runbook_url": "https://docs.company.com/backup-troubleshooting#size-anomalies"
+  },
+  "labels": {
+    "severity": "warning",
+    "team": "dba",
+    "service": "mssql-backup",
+    "database": "{{$labels.database}}",
+    "instance": "{{$labels.instance}}"
+  },
+  "folderUID": "backup-alerts",
+  "ruleGroup": "backup-monitoring",
+  "intervalSeconds": 3600,
+  "condition": "C > 0.5",
+  "notification_settings": {
+    "group_by": ["alertname", "database", "instance"],
+    "group_wait": "10s",
+    "group_interval": "1h",
+    "repeat_interval": "24h",
+    "receiver": "backup-alerts"
+  }
+}

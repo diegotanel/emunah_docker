@@ -1,11 +1,23 @@
 #!/bin/bash
 set -e
 
-echo "=== CUSTOM SQL SERVER ENTRYPOINT (Optimizado) ==="
+echo "=== CUSTOM SQL SERVER ENTRYPOINT (Optimizado + Backups) ==="
 
 LOG_FILE="/var/opt/mssql/init.log"
 
 echo "==== Inicio del wrapper: $(date) ====" | tee -a "$LOG_FILE"
+
+# -------------------------------------------
+# 0. FIX PERMISOS BACKUPS (ANTES DE SQL)
+# -------------------------------------------
+echo "[INFO] Preparando /tmp/backups..." | tee -a "$LOG_FILE"
+
+mkdir -p /tmp/backups
+chown -R mssql:mssql /tmp/backups
+chmod -R 775 /tmp/backups
+
+echo "[INFO] Permisos /tmp/backups:" | tee -a "$LOG_FILE"
+ls -ld /tmp/backups | tee -a "$LOG_FILE"
 
 # -------------------------------------------
 # 1. Detectar primer arranque
@@ -32,14 +44,18 @@ wait_for_sql() {
 
     echo "[INFO] Esperando que SQL esté listo..." | tee -a "$LOG_FILE"
 
-    for i in {1..200}; do  # hasta 400 segundos
-        if /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" \
-            -C -Q "SELECT 1;" &>/dev/null; then
+    for i in {1..200}; do  # ~400 segundos
+        if /opt/mssql-tools18/bin/sqlcmd \
+            -S localhost \
+            -U sa \
+            -P "$MSSQL_SA_PASSWORD" \
+            -C \
+            -Q "SELECT 1;" &>/dev/null; then
+
             echo "[OK] SQL Server respondió correctamente" | tee -a "$LOG_FILE"
             return 0
         fi
 
-        # Mostrar mensaje sólo cada 10 chequeos
         if (( i % 10 == 0 )); then
             echo "[INFO] SQL no listo aún... (${i}s)" | tee -a "$LOG_FILE"
         fi
@@ -85,7 +101,6 @@ if [ $FIRST_RUN -eq 1 ]; then
         echo "[WARN] No existe /init-scripts, nada para ejecutar" | tee -a "$LOG_FILE"
     fi
 
-    # Marcar como inicializado
     touch /var/opt/mssql/.db_initialized
     echo "[INFO] Marcado primer arranque como completado" | tee -a "$LOG_FILE"
 else
@@ -96,3 +111,4 @@ fi
 # 5. Mantener SQL corriendo
 # -------------------------------------------
 wait $SQL_PID
+

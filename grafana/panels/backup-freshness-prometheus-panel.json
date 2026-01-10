@@ -1,0 +1,128 @@
+{
+  "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+  },
+  "fieldConfig": {
+    "defaults": {
+      "color": {
+        "mode": "thresholds"
+      },
+      "custom": {
+        "align": "auto",
+        "displayMode": "auto",
+        "inspect": false
+      },
+      "mappings": [],
+      "thresholds": {
+        "mode": "absolute",
+        "steps": [
+          {
+            "color": "green",
+            "value": null
+          },
+          {
+            "color": "yellow",
+            "value": 24
+          },
+          {
+            "color": "red",
+            "value": 48
+          }
+        ]
+      },
+      "unit": "h"
+    },
+    "overrides": [
+      {
+        "matcher": {
+          "id": "byName",
+          "options": "Database"
+        },
+        "properties": [
+          {
+            "id": "custom.width",
+            "value": 150
+          }
+        ]
+      },
+      {
+        "matcher": {
+          "id": "byName",
+          "options": "Instance"
+        },
+        "properties": [
+          {
+            "id": "custom.width",
+            "value": 120
+          }
+        ]
+      },
+      {
+        "matcher": {
+          "id": "byName",
+          "options": "Hours Since Last Backup"
+        },
+        "properties": [
+          {
+            "id": "custom.displayMode",
+            "value": "color-background"
+          }
+        ]
+      }
+    ]
+  },
+  "gridPos": {
+    "h": 6,
+    "w": 24,
+    "x": 0,
+    "y": 8
+  },
+  "id": 12,
+  "options": {
+    "showHeader": true,
+    "sortBy": [
+      {
+        "desc": true,
+        "displayName": "Hours Since Last Backup"
+      }
+    ]
+  },
+  "pluginVersion": "8.5.0",
+  "targets": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "expr": "(time() - backup_last_run_timestamp) / 3600",
+      "format": "table",
+      "instant": true,
+      "interval": "",
+      "legendFormat": "",
+      "refId": "A"
+    }
+  ],
+  "title": "Backup Freshness (Prometheus)",
+  "transformations": [
+    {
+      "id": "organize",
+      "options": {
+        "excludeByName": {
+          "Time": true,
+          "__name__": true,
+          "host": true,
+          "instance": true,
+          "job": true
+        },
+        "indexByName": {},
+        "renameByName": {
+          "Value": "Hours Since Last Backup",
+          "database": "Database",
+          "exported_instance": "Instance"
+        }
+      }
+    }
+  ],
+  "type": "table"
+}

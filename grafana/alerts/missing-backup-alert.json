@@ -1,0 +1,46 @@
+{
+  "uid": "missing-backup-alert",
+  "title": "Missing Backup Alert",
+  "condition": "A",
+  "data": [
+    {
+      "refId": "A",
+      "queryType": "loki",
+      "model": {
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "editorMode": "code",
+        "expr": "count_over_time({compose_service=\"mssql-backup-full\"} |= \"completed successfully\" [25h])",
+        "intervalMs": 3600000,
+        "maxDataPoints": 43200,
+        "refId": "A"
+      }
+    }
+  ],
+  "noDataState": "Alerting",
+  "execErrState": "Alerting",
+  "for": "5m",
+  "annotations": {
+    "description": "No successful backup logs detected in the last 25 hours. The backup system may not be functioning properly.",
+    "summary": "SQL Server backup missing for more than 25 hours",
+    "runbook_url": "https://docs.company.com/backup-troubleshooting#missing-backups"
+  },
+  "labels": {
+    "severity": "warning",
+    "team": "dba",
+    "service": "mssql-backup"
+  },
+  "folderUID": "backup-alerts",
+  "ruleGroup": "backup-monitoring",
+  "intervalSeconds": 3600,
+  "condition": "A == 0",
+  "notification_settings": {
+    "group_by": ["alertname"],
+    "group_wait": "10s",
+    "group_interval": "1h",
+    "repeat_interval": "6h",
+    "receiver": "backup-alerts"
+  }
+}

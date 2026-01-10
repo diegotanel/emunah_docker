@@ -1,0 +1,200 @@
+# LogQL Query Templates for Performance Analysis
+# These queries extract time and size metrics for performance analysis
+# Requirements: 6.4
+
+# Template 1: Extract execution time metrics with database information
+{compose_service="mssql-backup-full"} |= "time taken"
+| regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+| label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+| label_format duration_display="{{.hours}}h{{.minutes}}m{{.seconds}}s"
+
+# Template 2: Extract file size metrics with database information
+{compose_service="mssql-backup-full"} |= "created with the size of"
+| regexp "Backup of 'mssql_(?P<database>\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_(?P<timestamp>\\d{8}-\\d{6})\\.bak(?P<compression>\\.(zst|gz|bz2)?)?' created with the size of (?P<size_bytes>\\d+) bytes"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+| label_format size_gb="{{div .size_bytes 1073741824}}"
+
+# Template 3: Combined performance metrics (time + size) for specific database
+{compose_service="mssql-backup-full"} |~ "(time taken|created with the size)" |~ "${database}"
+| regexp "(?P<time_msg>DB Backup for '(?P<db1>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+))|(?P<size_msg>Backup of 'mssql_(?P<db2>\\w+)_[^']+' created with the size of (?P<size_bytes>\\d+) bytes)"
+
+# Template 4: Average execution time by database over time
+avg_over_time(
+  (
+    {compose_service="mssql-backup-full"} |= "time taken"
+    | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+    | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+    | unwrap duration_seconds
+  )[5m:1m]
+) by (database)
+
+# Template 5: Average file size by database over time
+avg_over_time(
+  (
+    {compose_service="mssql-backup-full"} |= "created with the size of"
+    | regexp "Backup of 'mssql_(?P<database>\\w+)_[^']+' created with the size of (?P<size_bytes>\\d+) bytes"
+    | label_format size_mb="{{div .size_bytes 1048576}}"
+    | unwrap size_mb
+  )[5m:1m]
+) by (database)
+
+# Template 6: Performance comparison between instances
+avg by (database, instance) (
+  avg_over_time(
+    (
+      {compose_service="mssql-backup-full"} |= "time taken"
+      | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+      | regexp "(?P<instance>sql22-[^_]+-(dev|qa))"
+      | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+      | unwrap duration_seconds
+    )[$__range]
+  )
+)
+
+# Template 7: Size vs Time correlation analysis
+{compose_service="mssql-backup-full"} |~ "(time taken|created with the size)"
+| regexp "(?P<time_entry>DB Backup for '(?P<db_time>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+))|(?P<size_entry>Backup of 'mssql_(?P<db_size>\\w+)_[^']+' created with the size of (?P<size_bytes>\\d+) bytes)"
+| label_format metric_type="{{if .time_entry}}execution_time{{else}}file_size{{end}}"
+
+# Template 8: Performance trends over the last 7 days
+avg_over_time(
+  (
+    {compose_service="mssql-backup-full"} |= "time taken"
+    | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+    | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+    | unwrap duration_seconds
+  )[1h:5m]
+) by (database)
+
+# Template 9: Performance percentiles (95th percentile execution time)
+quantile_over_time(0.95,
+  (
+    {compose_service="mssql-backup-full"} |= "time taken"
+    | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+    | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+    | unwrap duration_seconds
+  )[24h]
+) by (database)
+
+# Template 10: Backup throughput (MB per second)
+{compose_service="mssql-backup-full"} |~ "(time taken|created with the size)"
+| regexp "(?P<time_msg>DB Backup for '(?P<db1>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+))|(?P<size_msg>Backup of 'mssql_(?P<db2>\\w+)_[^']+' created with the size of (?P<size_bytes>\\d+) bytes)"
+| label_format duration_seconds="{{if .time_msg}}{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}{{end}}"
+| label_format size_mb="{{if .size_msg}}{{div .size_bytes 1048576}}{{end}}"
+
+# Template 11: Performance anomaly detection (execution times > 2x average)
+{compose_service="mssql-backup-full"} |= "time taken"
+| regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+| label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+| label_format is_slow="{{if gt .duration_seconds 1800}}true{{else}}false{{end}}"
+
+# Template 12: Compression efficiency analysis
+{compose_service="mssql-backup-full"} |= "created with the size of"
+| regexp "Backup of 'mssql_(?P<database>\\w+)_[^']+\\.bak(?P<compression>\\.(zst|gz|bz2)?)?' created with the size of (?P<size_bytes>\\d+) bytes"
+| label_format compression_type="{{if .compression}}{{regexReplaceAll \"^\\.\" .compression \"\"}}{{else}}uncompressed{{end}}"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+
+# Template 13: Daily performance summary
+avg(
+  avg_over_time(
+    (
+      {compose_service="mssql-backup-full"} |= "time taken"
+      | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+      | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+      | unwrap duration_seconds
+    )[24h]
+  )
+) by (database)
+
+# Template 14: Performance by time of day analysis
+avg by (hour) (
+  avg_over_time(
+    (
+      {compose_service="mssql-backup-full"} |= "time taken"
+      | regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} (?P<hour>\\d{2}):\\d{2}:\\d{2}) GMT.*DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+      | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+      | unwrap duration_seconds
+    )[1h:5m]
+  )
+)
+
+# Template 15: Size growth rate analysis
+rate(
+  (
+    sum_over_time(
+      {compose_service="mssql-backup-full"} |= "created with the size of"
+      | regexp "Backup of 'mssql_(?P<database>\\w+)_[^']+' created with the size of (?P<size_bytes>\\d+) bytes"
+      | label_format size_mb="{{div .size_bytes 1048576}}"
+      | unwrap size_mb [5m]
+    )
+  )[1h:]
+) by (database)
+
+# Template 16: Performance efficiency ratio (size per time)
+{compose_service="mssql-backup-full"} |~ "(time taken|created with the size)"
+| regexp "(?P<time_msg>DB Backup for '(?P<db_time>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+))|(?P<size_msg>Backup of 'mssql_(?P<db_size>\\w+)_[^']+' created with the size of (?P<size_bytes>\\d+) bytes)"
+| label_format duration_seconds="{{if .time_msg}}{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}{{end}}"
+| label_format size_mb="{{if .size_msg}}{{div .size_bytes 1048576}}{{end}}"
+| label_format efficiency="{{if and .duration_seconds .size_mb}}{{div .size_mb .duration_seconds}}{{end}}"
+
+# Template 17: Performance comparison by client
+avg by (client) (
+  avg_over_time(
+    (
+      {compose_service="mssql-backup-full"} |= "time taken"
+      | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+      | regexp "(?P<client>supervielle|provincia|patagonia)"
+      | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+      | unwrap duration_seconds
+    )[$__range]
+  )
+)
+
+# Template 18: Performance metrics with instance context
+{compose_service="mssql-backup-full"} |~ "(time taken|created with the size)" |~ "${instance}"
+| regexp "(?P<time_msg>DB Backup for '(?P<db_time>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+))|(?P<size_msg>Backup of 'mssql_(?P<db_size>\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_[^']+' created with the size of (?P<size_bytes>\\d+) bytes)"
+
+# Template 19: Historical performance comparison (current vs previous period)
+(
+  avg_over_time(
+    (
+      {compose_service="mssql-backup-full"} |= "time taken"
+      | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+      | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+      | unwrap duration_seconds
+    )[24h]
+  ) -
+  avg_over_time(
+    (
+      {compose_service="mssql-backup-full"} |= "time taken" offset 24h
+      | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+      | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+      | unwrap duration_seconds
+    )[24h]
+  )
+) by (database)
+
+# Template 20: Performance metrics with detailed labeling for analysis
+{compose_service="mssql-backup-full"} |~ "(time taken|created with the size)"
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT.*(?P<time_msg>DB Backup for '(?P<db_time>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+))|(?P<size_msg>Backup of 'mssql_(?P<db_size>\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_(?P<backup_timestamp>\\d{8}-\\d{6})\\.bak(?P<compression>\\.(zst|gz|bz2)?)?' created with the size of (?P<size_bytes>\\d+) bytes)"
+| label_format metric_type="{{if .time_msg}}execution_time{{else}}file_size{{end}}"
+| label_format database="{{if .db_time}}{{.db_time}}{{else}}{{.db_size}}{{end}}"
+| label_format value="{{if .time_msg}}{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}{{else}}{{div .size_bytes 1048576}}{{end}}"
+
+# Example Usage in Grafana Explore:
+# 1. Copy any template above
+# 2. Replace ${database} or ${instance} with actual values if using specific templates
+# 3. Adjust time range as needed using [$__range] or specific ranges
+# 4. Run query to analyze performance metrics
+
+# Common Performance Metrics:
+# - Execution time (seconds)
+# - File size (MB/GB)
+# - Throughput (MB/second)
+# - Compression efficiency
+# - Performance trends over time
+# - Anomaly detection for slow backups
+
+# Useful Replacements:
+# ${database}: ApiBantotalDb, ApiLogDb, Trade10
+# ${instance}: sql22-supervielle-dev, sql22-provincia-dev, etc.

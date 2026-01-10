@@ -1,0 +1,112 @@
+# LogQL Query Templates for Success Review
+# These queries filter logs to show successful backup operations
+# Requirements: 6.3
+
+# Template 1: Show all successful backup completion messages
+{compose_service="mssql-backup-full"} |= "completed successfully"
+
+# Template 2: Show successful backups with database information
+{compose_service="mssql-backup-full"} |= "completed successfully"
+| regexp "DB Backup of '(?P<filename>[^']+)' completed successfully"
+
+# Template 3: Show successful backups for specific instance
+{compose_service="mssql-backup-full"} |= "completed successfully" |~ "${instance}"
+
+# Template 4: Show successful backups with parsed structure and timing
+{compose_service="mssql-backup-full"} |= "completed successfully"
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[(?P<level>\\w+)\\] DB Backup of '(?P<filename>[^']+)' completed successfully"
+| line_format "{{.timestamp}} SUCCESS: {{.filename}}"
+
+# Template 5: Show successful backups with database extraction from filename
+{compose_service="mssql-backup-full"} |= "completed successfully"
+| regexp "DB Backup of 'mssql_(?P<database>\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_(?P<timestamp>\\d{8}-\\d{6})\\.bak(?P<compression>\\.(zst|gz|bz2)?)?' completed successfully"
+
+# Template 6: Count successful backups over time
+count_over_time({compose_service="mssql-backup-full"} |= "completed successfully" [1h])
+
+# Template 7: Show successful backups grouped by database
+sum by (database) (
+  count_over_time(
+    {compose_service="mssql-backup-full"} |= "completed successfully"
+    | regexp "DB Backup of 'mssql_(?P<database>\\w+)_[^']+' completed successfully" [1h]
+  )
+)
+
+# Template 8: Show successful backups with file size information (combined query)
+{compose_service="mssql-backup-full"} |~ "(completed successfully|created with the size)"
+| regexp "(?P<success_msg>DB Backup of '(?P<filename>[^']+)' completed successfully)|(?P<size_msg>Backup of '(?P<size_filename>[^']+)' created with the size of (?P<size_bytes>\\d+) bytes)"
+
+# Template 9: Show successful backups in the last 24 hours
+{compose_service="mssql-backup-full"} |= "completed successfully" [24h]
+
+# Template 10: Show successful backups with execution time context
+{compose_service="mssql-backup-full"} |~ "(completed successfully|time taken)"
+| regexp "(?P<success>DB Backup of '[^']+' completed successfully)|(?P<timing>DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+))"
+
+# Template 11: Show successful backups by client
+{compose_service="mssql-backup-full"} |= "completed successfully" |~ "sql22-${client}-(dev|qa)"
+
+# Template 12: Show successful backups by environment
+{compose_service="mssql-backup-full"} |= "completed successfully" |~ "sql22-[^-]+-${environment}"
+
+# Template 13: Show successful backups with compression type detection
+{compose_service="mssql-backup-full"} |= "completed successfully"
+| regexp "DB Backup of '(?P<filename>[^']+\\.bak(?P<compression>\\.(zst|gz|bz2)?))' completed successfully"
+| label_format compression_type="{{if .compression}}{{regexReplaceAll \"^\\.\" .compression \"\"}}{{else}}uncompressed{{end}}"
+
+# Template 14: Show recent successful backups (last 4 hours)
+{compose_service="mssql-backup-full"} |= "completed successfully" [4h]
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[(?P<level>\\w+)\\] DB Backup of '(?P<filename>[^']+)' completed successfully"
+
+# Template 15: Show successful backups with database and instance grouping
+sum by (database, instance) (
+  count_over_time(
+    {compose_service="mssql-backup-full"} |= "completed successfully"
+    | regexp "DB Backup of 'mssql_(?P<database>\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_[^']+' completed successfully" [24h]
+  )
+)
+
+# Template 16: Show successful backup rate (backups per hour)
+rate(
+  count_over_time(
+    {compose_service="mssql-backup-full"} |= "completed successfully" [5m]
+  )[1h:]
+)
+
+# Template 17: Show successful backups with full backup context (pre to post)
+{compose_service="mssql-backup-full"} |~ "(Dumping MSSQL database|completed successfully|time taken|created with the size)"
+
+# Template 18: Show successful backups with detailed parsing and labeling
+{compose_service="mssql-backup-full"} |= "completed successfully"
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[(?P<level>\\w+)\\] DB Backup of 'mssql_(?P<database>\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_(?P<backup_timestamp>\\d{8}-\\d{6})\\.bak(?P<compression>\\.(zst|gz|bz2)?)?' completed successfully"
+| label_format backup_date="{{regexReplaceAll \"(\\d{4})(\\d{2})(\\d{2})-(\\d{2})(\\d{2})(\\d{2})\" .backup_timestamp \"${1}-${2}-${3} ${4}:${5}:${6}\"}}"
+
+# Template 19: Show successful backups with success percentage calculation
+(
+  count_over_time({compose_service="mssql-backup-full"} |= "completed successfully" [1h]) /
+  count_over_time({compose_service="mssql-backup-full"} |= "Dumping MSSQL database" [1h])
+) * 100
+
+# Template 20: Show successful backups timeline for specific database
+{compose_service="mssql-backup-full"} |= "completed successfully" |~ "${database}"
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[(?P<level>\\w+)\\] DB Backup of 'mssql_(?P<db>\\w+)_[^']+' completed successfully"
+| line_format "{{.timestamp}} - Database: {{.db}} - SUCCESS"
+
+# Example Usage in Grafana Explore:
+# 1. Copy any template above
+# 2. Replace ${instance}, ${client}, ${environment}, or ${database} with actual values
+# 3. Adjust time range as needed using [1h], [24h], etc.
+# 4. Run query to see successful backup operations
+
+# Common Success Patterns:
+# - "completed successfully" - Main success indicator
+# - Combined with file size information
+# - Combined with execution time metrics
+# - Grouped by database, instance, or client
+# - Time-based analysis for trends
+
+# Useful Replacements:
+# ${instance}: sql22-supervielle-dev, sql22-provincia-dev, etc.
+# ${client}: supervielle, provincia, patagonia
+# ${environment}: dev, qa
+# ${database}: ApiBantotalDb, ApiLogDb, Trade10

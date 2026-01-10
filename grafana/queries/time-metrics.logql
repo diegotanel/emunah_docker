@@ -1,0 +1,89 @@
+# LogQL Queries for Time Metrics Extraction
+# These queries extract backup execution time from logs
+
+# Query 1: Extract execution time with database and instance information
+# Extracts: database name, hours, minutes, seconds, instance
+{compose_service="mssql-backup-full"} |= "time taken" 
+| regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+| label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+| label_format duration_display="{{.hours}}h{{.minutes}}m{{.seconds}}s"
+
+# Query 2: Calculate total execution time in seconds for aggregation
+{compose_service="mssql-backup-full"} |= "time taken"
+| regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+| label_format total_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+
+# Query 3: Extract time metrics grouped by database
+{compose_service="mssql-backup-full"} |= "time taken"
+| regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+| label_format execution_time_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+
+# Query 4: Time metrics with instance extraction from log content
+{compose_service="mssql-backup-full"} |= "time taken"
+| regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+| regexp "(?P<instance>sql22-[^_]+-(dev|qa))" 
+| label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+
+# Query 5: Average execution time over time ranges (for metrics)
+avg_over_time(
+  (
+    {compose_service="mssql-backup-full"} |= "time taken"
+    | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+    | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+    | unwrap duration_seconds
+  )[5m:1m]
+) by (database)
+
+# Query 6: Maximum execution time per database (for alerting)
+max_over_time(
+  (
+    {compose_service="mssql-backup-full"} |= "time taken"
+    | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+    | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+    | unwrap duration_seconds
+  )[24h]
+) by (database)
+
+# Query 7: Execution time trends by database and instance (for performance analysis)
+avg_over_time(
+  (
+    {compose_service="mssql-backup-full"} |= "time taken"
+    | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+    | regexp "(?P<instance>sql22-[^_]+-(dev|qa))"
+    | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+    | unwrap duration_seconds
+  )[5m:1m]
+) by (database, instance)
+
+# Query 8: Execution time percentiles for performance analysis
+quantile_over_time(0.95,
+  (
+    {compose_service="mssql-backup-full"} |= "time taken"
+    | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+    | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+    | unwrap duration_seconds
+  )[24h]
+) by (database)
+
+# Query 9: Daily execution time summary statistics
+avg(
+  avg_over_time(
+    (
+      {compose_service="mssql-backup-full"} |= "time taken"
+      | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+      | label_format duration_seconds="{{add (mul .hours 3600) (add (mul .minutes 60) .seconds)}}"
+      | unwrap duration_seconds
+    )[24h]
+  )
+) by (database)
+
+# Query 10: Execution time rate of change (for trend detection)
+rate(
+  (
+    count_over_time(
+      {compose_service="mssql-backup-full"} |= "time taken"
+      | regexp "DB Backup for '(?P<database>\\w+)' time taken: Hours: (?P<hours>\\d+) Minutes: (?P<minutes>\\d+) Seconds: (?P<seconds>\\d+)"
+      [5m]
+    )
+  )[1m:]
+) by (database)

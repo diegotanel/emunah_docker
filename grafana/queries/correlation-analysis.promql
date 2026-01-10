@@ -1,0 +1,131 @@
+# Resource-Performance Correlation Analysis Queries
+
+# CPU vs Backup Throughput Correlation
+# CPU usage when backup is actively writing
+rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100 
+and on() 
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) > 0
+
+# CPU efficiency (CPU per MB/s written)
+(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100) / 
+(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) / 1024 / 1024)
+
+# Memory vs Backup Size Correlation
+# Memory usage during active backup operations
+container_memory_usage_bytes{name="mssql-backup-full"}
+and on() 
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) > 0
+
+# Memory efficiency (Memory per MB/s written)
+container_memory_usage_bytes{name="mssql-backup-full"} / 
+(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) / 1024 / 1024)
+
+# I/O vs Backup Performance Correlation
+# I/O latency impact on backup throughput
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) / 
+(rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m]) + 0.001)  # Add small value to avoid division by zero
+
+# Storage utilization vs backup speed
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])
+and on()
+rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m]) * 100
+
+# Multi-Resource Bottleneck Detection
+# High CPU + High I/O (CPU-bound with I/O pressure)
+(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100 > 70)
+and on()
+(rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m]) * 100 > 70)
+
+# High Memory + Low I/O (Memory-bound)
+((container_memory_usage_bytes{name="mssql-backup-full"} / 
+  container_spec_memory_limit_bytes{name="mssql-backup-full"}) * 100 > 70)
+and on()
+(rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m]) * 100 < 30)
+
+# High I/O + Low CPU (I/O-bound)
+(rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m]) * 100 > 70)
+and on()
+(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100 < 30)
+
+# Resource Efficiency Metrics
+# Overall resource efficiency (throughput per resource unit)
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) / 
+(
+  (rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100) + 
+  ((container_memory_usage_bytes{name="mssql-backup-full"} / 1024 / 1024 / 1024) * 10) +  # Memory in GB * 10 for weighting
+  (rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m]) * 100)
+)
+
+# Performance Degradation Detection
+# Backup throughput vs historical average
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) / 
+avg_over_time(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])[7d:5m])
+
+# Resource usage vs historical average
+rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100 / 
+avg_over_time(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[7d:5m]) * 100
+
+# Backup Size Impact Analysis
+# Resource usage correlation with backup size
+# Large backup operations (> 100MB/s)
+rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100
+and on()
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) > 104857600  # > 100MB/s
+
+container_memory_usage_bytes{name="mssql-backup-full"}
+and on()
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) > 104857600  # > 100MB/s
+
+# Small backup operations (< 10MB/s)
+rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100
+and on()
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) < 10485760   # < 10MB/s
+and on()
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) > 0
+
+# Compression Impact on Resources
+# CPU usage during compression (high CPU + moderate I/O)
+rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100
+and on()
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) > 0
+and on()
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) < 
+rate(container_fs_read_bytes_total{name="mssql-backup-full"}[5m])  # Writing less than reading (compression)
+
+# Resource Optimization Opportunities
+# Over-provisioned resources (low utilization during active backups)
+# CPU over-provisioning
+avg_over_time(
+  rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100
+  and on() 
+  rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) > 0
+)[7d:5m] < 25  # Less than 25% CPU during active backups
+
+# Memory over-provisioning
+avg_over_time(
+  (container_memory_usage_bytes{name="mssql-backup-full"} / 
+   container_spec_memory_limit_bytes{name="mssql-backup-full"}) * 100
+  and on() 
+  rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) > 0
+)[7d:5m] < 30  # Less than 30% memory during active backups
+
+# Under-provisioned resources (high utilization causing performance issues)
+# CPU under-provisioning (high CPU with low throughput)
+(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100 > 80)
+and on()
+(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) < 10485760)  # < 10MB/s throughput
+
+# Memory under-provisioning (high memory with performance issues)
+((container_memory_usage_bytes{name="mssql-backup-full"} / 
+  container_spec_memory_limit_bytes{name="mssql-backup-full"}) * 100 > 80)
+and on()
+(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) < 10485760)  # < 10MB/s throughput
+
+# Optimal Resource Usage Windows
+# Identify time periods with good resource efficiency
+(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) > 20971520)  # > 20MB/s throughput
+and on()
+(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100 < 60)  # < 60% CPU
+and on()
+((container_memory_usage_bytes{name="mssql-backup-full"} / 
+  container_spec_memory_limit_bytes{name="mssql-backup-full"}) * 100 < 60)  # < 60% Memory

@@ -1,0 +1,46 @@
+{
+  "uid": "backup-failure-alert",
+  "title": "Backup Failure Alert",
+  "condition": "A",
+  "data": [
+    {
+      "refId": "A",
+      "queryType": "loki",
+      "model": {
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "editorMode": "code",
+        "expr": "count_over_time({compose_service=\"mssql-backup-full\"} |~ \"ERROR|FATAL|Failed\" [5m])",
+        "intervalMs": 60000,
+        "maxDataPoints": 43200,
+        "refId": "A"
+      }
+    }
+  ],
+  "noDataState": "NoData",
+  "execErrState": "Alerting",
+  "for": "1m",
+  "annotations": {
+    "description": "Backup system has detected ERROR logs in the last 5 minutes. Check backup logs for details.",
+    "summary": "SQL Server backup failure detected",
+    "runbook_url": "https://docs.company.com/backup-troubleshooting"
+  },
+  "labels": {
+    "severity": "critical",
+    "team": "dba",
+    "service": "mssql-backup"
+  },
+  "folderUID": "backup-alerts",
+  "ruleGroup": "backup-monitoring",
+  "intervalSeconds": 60,
+  "condition": "A > 0",
+  "notification_settings": {
+    "group_by": ["alertname", "instance"],
+    "group_wait": "10s",
+    "group_interval": "5m",
+    "repeat_interval": "12h",
+    "receiver": "backup-alerts"
+  }
+}

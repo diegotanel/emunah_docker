@@ -9,6 +9,7 @@ clients:
   - url: http://loki:3100/loki/api/v1/push
 
 scrape_configs:
+# System logs
 - job_name: system
   static_configs:
   - targets:
@@ -16,3 +17,71 @@ scrape_configs:
     labels:
       job: varlogs
       __path__: /var/log/*log
+
+# Docker container logs
+- job_name: containers
+  docker_sd_configs:
+    - host: unix:///var/run/docker.sock
+      refresh_interval: 5s
+  relabel_configs:
+    - source_labels: ['__meta_docker_container_name']
+      regex: '/(.*)'
+      target_label: 'container'
+    - source_labels: ['__meta_docker_container_log_stream']
+      target_label: 'logstream'
+    - source_labels: ['__meta_docker_container_label_com_docker_compose_service']
+      target_label: 'compose_service'
+
+# Backup-specific logs
+- job_name: backup-logs
+  static_configs:
+  - targets:
+      - localhost
+    labels:
+      job: backup-system
+      component: mssql-backup
+      __path__: /backup-logs/**/*.log
+  pipeline_stages:
+  - regex:
+      expression: '(?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \[(?P<level>\w+)\] (?P<instance>\w+): (?P<message>.*)'
+  - labels:
+      level:
+      instance:
+  - timestamp:
+      source: timestamp
+      format: '2006-01-02 15:04:05'
+
+# Structured backup metrics logs
+- job_name: backup-structured-logs
+  static_configs:
+  - targets:
+      - localhost
+    labels:
+      job: backup-metrics
+      component: mssql-backup
+      service: backup-monitoring
+      __path__: /backup-logs/backup-structured-*.log
+  pipeline_stages:
+  - regex:
+      expression: '(?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) GMT \[(?P<level>\w+)\] (?P<log_type>BACKUP_\w+): (?P<message>.*)'
+  - labels:
+      level:
+      log_type:
+  - timestamp:
+      source: timestamp
+      format: '2006-01-02 15:04:05'
+
+# Backup container specific logs with enhanced parsing
+- job_name: mssql-backup-container
+  docker_sd_configs:
+    - host: unix:///var/run/docker.sock
+      refresh_interval: 5s
+  relabel_configs:
+    - source_labels: ['__meta_docker_container_label_com_docker_compose_service']
+      regex: 'mssql-backup-full'
+      action: keep
+    - source_labels: ['__meta_docker_container_name']
+      regex: '/(.*)'
+      target_label: 'container'
+    - source_labels: ['__meta_docker_container_label_com_docker_compose_service']
+      target_label: 'compose_service'

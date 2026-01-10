@@ -1,0 +1,89 @@
+# LogQL Query Templates for Success Review
+# These queries filter logs to show only successful backup operations
+# Requirements: 6.3
+
+# Template 1: Show logs containing "completed successfully"
+{compose_service="mssql-backup-full"} |= "completed successfully"
+
+# Template 2: Show structured success status logs
+{compose_service="mssql-backup-full"} |= "BACKUP_STATUS" | regexp "status=\"SUCCESS\""
+
+# Template 3: Show successful backups with database and instance info
+{compose_service="mssql-backup-full"} |= "BACKUP_STATUS" | regexp "status=\"SUCCESS\""
+| regexp "database=\"(?P<database>[^\"]+)\", instance=\"(?P<instance>[^\"]+)\", status=\"SUCCESS\""
+| line_format "{{.instance}}/{{.database}}: SUCCESS"
+
+# Template 4: Show successful backup completion with metrics
+{compose_service="mssql-backup-full"} |= "BACKUP_METRICS" 
+| regexp "database=\"(?P<database>[^\"]+)\", instance=\"(?P<instance>[^\"]+)\", filename=\"(?P<filename>[^\"]+)\", size_bytes=(?P<size_bytes>\\d+), duration_seconds=(?P<duration>\\d+), exit_code=0"
+| line_format "{{.instance}}/{{.database}}: {{.filename}} ({{.size_bytes}} bytes, {{.duration}}s)"
+
+# Template 5: Show successful backups with parsed structure (legacy format)
+{compose_service="mssql-backup-full"} |= "completed successfully"
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[(?P<level>\\w+)\\] (?P<message>.*completed successfully.*)"
+| line_format "{{.timestamp}} [{{.level}}] {{.message}}"
+
+# Template 6: Show successful backups for specific instance
+{compose_service="mssql-backup-full"} |= "BACKUP_STATUS" | regexp "status=\"SUCCESS\"" | regexp "instance=\"${instance}\""
+
+# Template 7: Show successful backups for specific database
+{compose_service="mssql-backup-full"} |= "BACKUP_STATUS" | regexp "status=\"SUCCESS\"" | regexp "database=\"${database}\""
+
+# Template 8: Show successful backup file creation
+{compose_service="mssql-backup-full"} |= "created with the size of"
+| regexp "Backup of '(?P<filename>[^']+)' created with the size of (?P<size_bytes>\\d+) bytes"
+| line_format "{{.filename}}: {{.size_bytes}} bytes"
+
+# Template 9: Show successful backup duration logs
+{compose_service="mssql-backup-full"} |= "BACKUP_DURATION"
+| regexp "database=\"(?P<database>[^\"]+)\", instance=\"(?P<instance>[^\"]+)\", duration_seconds=(?P<duration>\\d+)"
+| line_format "{{.instance}}/{{.database}}: {{.duration}} seconds"
+
+# Template 10: Show successful backup size logs
+{compose_service="mssql-backup-full"} |= "BACKUP_SIZE"
+| regexp "database=\"(?P<database>[^\"]+)\", instance=\"(?P<instance>[^\"]+)\", size_mb=(?P<size_mb>\\d+)"
+| line_format "{{.instance}}/{{.database}}: {{.size_mb}} MB"
+
+# Template 11: Count successful backups over time
+count_over_time({compose_service="mssql-backup-full"} |= "BACKUP_STATUS" | regexp "status=\"SUCCESS\"" [1h])
+
+# Template 12: Show successful backups grouped by instance
+sum by (instance) (
+  count_over_time(
+    {compose_service="mssql-backup-full"} |= "BACKUP_STATUS" | regexp "status=\"SUCCESS\"" 
+    | regexp "instance=\"(?P<instance>[^\"]+)\""
+    [24h]
+  )
+)
+
+# Template 13: Show successful backups grouped by database
+sum by (database) (
+  count_over_time(
+    {compose_service="mssql-backup-full"} |= "BACKUP_STATUS" | regexp "status=\"SUCCESS\"" 
+    | regexp "database=\"(?P<database>[^\"]+)\""
+    [24h]
+  )
+)
+
+# Template 14: Show recent successful backups (last 24 hours)
+{compose_service="mssql-backup-full"} |= "BACKUP_STATUS" | regexp "status=\"SUCCESS\"" [24h]
+
+# Template 15: Show successful backup operations with detailed metrics
+{compose_service="mssql-backup-full"} |= "BACKUP_METRICS" | regexp "exit_code=0"
+| regexp "database=\"(?P<database>[^\"]+)\", instance=\"(?P<instance>[^\"]+)\", filename=\"(?P<filename>[^\"]+)\", size_bytes=(?P<size_bytes>\\d+), duration_seconds=(?P<duration>\\d+)"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+| line_format "{{.instance}}/{{.database}}: {{.filename}} - {{.size_mb}}MB in {{.duration}}s"
+
+# Example Usage in Grafana Explore:
+# 1. Copy any template above
+# 2. Replace ${instance} or ${database} with actual names if using specific templates
+# 3. Adjust time range as needed using [$__range] or specific ranges like [24h], [7d]
+# 4. Run query to see successful backup logs
+
+# Common Success Patterns to Look For:
+# - Backup completion confirmations
+# - File creation with sizes
+# - Duration measurements
+# - Exit code 0 confirmations
+# - MD5 checksum generation
+# - Post-backup processing success

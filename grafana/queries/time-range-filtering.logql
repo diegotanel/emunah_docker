@@ -1,0 +1,155 @@
+# LogQL Query Templates for Time Range Filtering
+# These queries filter logs by specific date and time ranges
+# Requirements: 6.5
+
+# Template 1: Use Grafana's built-in time picker (recommended)
+{compose_service="mssql-backup-full"} [$__range]
+
+# Template 2: Filter logs from the last hour
+{compose_service="mssql-backup-full"} [1h]
+
+# Template 3: Filter logs from the last 24 hours
+{compose_service="mssql-backup-full"} [24h]
+
+# Template 4: Filter logs from the last 7 days
+{compose_service="mssql-backup-full"} [7d]
+
+# Template 5: Filter logs from the last 30 days
+{compose_service="mssql-backup-full"} [30d]
+
+# Template 6: Filter logs from specific time range with backup events
+{compose_service="mssql-backup-full"} |~ "(Dumping|completed successfully|time taken)" [$__range]
+
+# Template 7: Filter logs by specific hour of day (replace ${hour} with 00-23)
+{compose_service="mssql-backup-full"} |~ "\\d{4}-\\d{2}-\\d{2} ${hour}:\\d{2}:\\d{2}"
+
+# Template 8: Filter logs by specific date (replace ${date} with YYYY-MM-DD)
+{compose_service="mssql-backup-full"} |~ "${date} \\d{2}:\\d{2}:\\d{2}"
+
+# Template 9: Filter logs by date range with parsed timestamps
+{compose_service="mssql-backup-full"} [$__range]
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[(?P<level>\\w+)\\] (?P<message>.*)"
+| line_format "{{.timestamp}} [{{.level}}] {{.message}}"
+
+# Template 10: Filter logs during business hours (9 AM to 5 PM)
+{compose_service="mssql-backup-full"} |~ "\\d{4}-\\d{2}-\\d{2} (09|10|11|12|13|14|15|16|17):\\d{2}:\\d{2}"
+
+# Template 11: Filter logs during backup window (2 AM to 4 AM)
+{compose_service="mssql-backup-full"} |~ "\\d{4}-\\d{2}-\\d{2} (02|03|04):\\d{2}:\\d{2}"
+
+# Template 12: Filter logs by specific day of week (Monday = 1, Sunday = 7)
+# Note: This requires additional processing, use with time picker for better results
+{compose_service="mssql-backup-full"} [$__range]
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2}) \\d{2}:\\d{2}:\\d{2}"
+
+# Template 13: Filter logs from last successful backup time
+{compose_service="mssql-backup-full"} |= "completed successfully" [24h]
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT.*completed successfully"
+
+# Template 14: Filter logs with relative time offsets
+{compose_service="mssql-backup-full"} [1h] offset 1h  # 1 hour ago to 2 hours ago
+
+# Template 15: Filter logs by time range with specific events
+{compose_service="mssql-backup-full"} |= "${event_type}" [$__range]
+# Replace ${event_type} with: "completed successfully", "ERROR", "time taken", etc.
+
+# Template 16: Filter logs by morning backup window (2 AM to 6 AM)
+{compose_service="mssql-backup-full"} |~ "\\d{4}-\\d{2}-\\d{2} (02|03|04|05|06):\\d{2}:\\d{2}" [$__range]
+
+# Template 17: Filter logs by evening maintenance window (10 PM to 2 AM)
+{compose_service="mssql-backup-full"} |~ "\\d{4}-\\d{2}-\\d{2} (22|23|00|01|02):\\d{2}:\\d{2}" [$__range]
+
+# Template 18: Filter logs with time-based grouping (hourly)
+sum by (hour) (
+  count_over_time(
+    {compose_service="mssql-backup-full"} 
+    | regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} (?P<hour>\\d{2}):\\d{2}:\\d{2})"
+    [1h]
+  )
+)
+
+# Template 19: Filter logs with time-based grouping (daily)
+sum by (date) (
+  count_over_time(
+    {compose_service="mssql-backup-full"} 
+    | regexp "(?P<date>\\d{4}-\\d{2}-\\d{2}) \\d{2}:\\d{2}:\\d{2}"
+    [24h]
+  )
+)
+
+# Template 20: Filter logs between specific timestamps (replace with actual timestamps)
+{compose_service="mssql-backup-full"} 
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})"
+| label_format ts_numeric="{{regexReplaceAll \"[^\\d]\" .timestamp \"\"}}"
+| label_format in_range="{{if and (ge .ts_numeric \"${start_timestamp}\") (le .ts_numeric \"${end_timestamp}\")}}true{{else}}false{{end}}"
+# Replace ${start_timestamp} and ${end_timestamp} with numeric timestamps like "20250101020000"
+
+# Template 21: Filter logs by specific minute intervals (every 15 minutes)
+{compose_service="mssql-backup-full"} |~ "\\d{4}-\\d{2}-\\d{2} \\d{2}:(00|15|30|45):\\d{2}"
+
+# Template 22: Filter logs by weekend (Saturday and Sunday)
+# Note: This is a simplified approach, use with Grafana time picker for accuracy
+{compose_service="mssql-backup-full"} [$__range]
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2}) \\d{2}:\\d{2}:\\d{2}"
+# Additional processing needed to determine day of week
+
+# Template 23: Filter logs by month (replace ${month} with 01-12)
+{compose_service="mssql-backup-full"} |~ "\\d{4}-${month}-\\d{2} \\d{2}:\\d{2}:\\d{2}"
+
+# Template 24: Filter logs by year (replace ${year} with actual year)
+{compose_service="mssql-backup-full"} |~ "${year}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}"
+
+# Template 25: Filter logs with time-based rate calculation
+rate(
+  count_over_time(
+    {compose_service="mssql-backup-full"} [5m]
+  )[1h:]
+)
+
+# Template 26: Filter logs by backup completion time window
+{compose_service="mssql-backup-full"} |= "completed successfully" [$__range]
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT.*completed successfully"
+| line_format "Backup completed at: {{.timestamp}}"
+
+# Template 27: Filter logs by error occurrence time
+{compose_service="mssql-backup-full"} |~ "\\[error\\]" [$__range]
+| regexp "(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}) GMT \\[error\\] (?P<message>.*)"
+| line_format "ERROR at {{.timestamp}}: {{.message}}"
+
+# Template 28: Filter logs with time-based comparison (current vs previous period)
+{compose_service="mssql-backup-full"} [$__range] or {compose_service="mssql-backup-full"} [$__range] offset $__range
+
+# Template 29: Filter logs by specific time pattern (every 2 hours)
+{compose_service="mssql-backup-full"} |~ "\\d{4}-\\d{2}-\\d{2} (00|02|04|06|08|10|12|14|16|18|20|22):\\d{2}:\\d{2}"
+
+# Template 30: Filter logs with advanced time parsing and labeling
+{compose_service="mssql-backup-full"} [$__range]
+| regexp "(?P<timestamp>(?P<date>\\d{4}-\\d{2}-\\d{2}) (?P<time>(?P<hour>\\d{2}):(?P<minute>\\d{2}):(?P<second>\\d{2}))) GMT \\[(?P<level>\\w+)\\] (?P<message>.*)"
+| label_format time_of_day="{{if lt .hour 6}}night{{else if lt .hour 12}}morning{{else if lt .hour 18}}afternoon{{else}}evening{{end}}"
+| label_format is_backup_window="{{if and (ge .hour 2) (le .hour 4)}}true{{else}}false{{end}}"
+
+# Example Usage in Grafana Explore:
+# 1. Copy any template above
+# 2. Replace variables like ${hour}, ${date}, ${event_type} with actual values
+# 3. Use Grafana's time picker for [$__range] templates (recommended)
+# 4. Combine with other filters for more specific searches
+
+# Common Time Patterns:
+# - [$__range] - Use Grafana time picker (most flexible)
+# - [1h], [24h], [7d] - Fixed time ranges
+# - Specific hours: 02, 03, 04 for backup window
+# - Business hours: 09-17 for working hours
+# - Maintenance windows: 22-02 for off-hours
+
+# Time Format Reference:
+# - Logs use: YYYY-MM-DD HH:MM:SS GMT
+# - Regex pattern: \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}
+# - Hour ranges: 00-23
+# - Minute/Second ranges: 00-59
+
+# Useful Replacements:
+# ${hour}: 00, 01, 02, ..., 23
+# ${date}: 2025-01-01, 2025-01-02, etc.
+# ${month}: 01, 02, ..., 12
+# ${year}: 2025, 2024, etc.
+# ${event_type}: "completed successfully", "ERROR", "time taken"

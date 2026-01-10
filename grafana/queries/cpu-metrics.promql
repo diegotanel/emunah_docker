@@ -1,0 +1,51 @@
+# CPU Metrics Queries for Backup Container Monitoring
+
+# Basic CPU usage rate (percentage)
+rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100
+
+# Average CPU usage over 1 hour window
+avg_over_time(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[1h:5m]) * 100
+
+# Peak CPU usage over time range
+max_over_time(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[$__range]) * 100
+
+# CPU usage during backup windows (around 02:00 daily)
+rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100 
+  and on() hour() >= 1 and on() hour() <= 4
+
+# CPU usage correlation with container activity
+(
+  rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100
+) 
+and 
+(
+  rate(container_fs_writes_total{name="mssql-backup-full"}[5m]) > 0
+)
+
+# CPU efficiency metric (CPU per MB written)
+(
+  rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100
+) 
+/ 
+(
+  rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) / 1024 / 1024
+)
+
+# Multi-core CPU usage (if available)
+sum(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])) by (cpu) * 100
+
+# CPU throttling detection
+rate(container_cpu_cfs_throttled_seconds_total{name="mssql-backup-full"}[5m])
+
+# CPU quota utilization
+rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) / 
+(container_spec_cpu_quota{name="mssql-backup-full"} / container_spec_cpu_period{name="mssql-backup-full"}) * 100
+
+# System load correlation
+(
+  rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100
+)
+and on() 
+(
+  node_load1 > 1
+)

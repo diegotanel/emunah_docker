@@ -1,0 +1,91 @@
+# Resource Trends Analysis Queries for Backup Container Monitoring
+
+# Daily Resource Patterns
+# Average resource usage over 1-hour windows
+avg_over_time(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[1h:5m]) * 100
+avg_over_time(container_memory_usage_bytes{name="mssql-backup-full"}[1h])
+avg_over_time(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])[1h:5m])
+
+# Peak resource usage over time windows
+max_over_time(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[1h:5m]) * 100
+max_over_time(container_memory_usage_bytes{name="mssql-backup-full"}[1h])
+max_over_time(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])[1h:5m])
+
+# Weekly trends (7-day averages)
+avg_over_time(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[7d:1h]) * 100
+avg_over_time(container_memory_usage_bytes{name="mssql-backup-full"}[7d:1h])
+avg_over_time(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])[7d:1h])
+
+# Monthly trends (30-day averages)
+avg_over_time(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[30d:1h]) * 100
+avg_over_time(container_memory_usage_bytes{name="mssql-backup-full"}[30d:1h])
+
+# Resource usage during backup windows (01:00-04:00)
+rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100 
+  and on() (hour() >= 1 and hour() <= 4)
+
+container_memory_usage_bytes{name="mssql-backup-full"}
+  and on() (hour() >= 1 and hour() <= 4)
+
+rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])
+  and on() (hour() >= 1 and hour() <= 4)
+
+# Resource baseline (minimum usage when idle)
+min_over_time(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[24h:5m]) * 100
+min_over_time(container_memory_usage_bytes{name="mssql-backup-full"}[24h])
+min_over_time(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m])[24h:5m])
+
+# Resource growth trends (month-over-month)
+(
+  avg_over_time(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[7d:1h]) * 100
+  - 
+  avg_over_time(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[7d:1h] offset 30d) * 100
+)
+
+(
+  avg_over_time(container_memory_usage_bytes{name="mssql-backup-full"}[7d:1h])
+  - 
+  avg_over_time(container_memory_usage_bytes{name="mssql-backup-full"}[7d:1h] offset 30d)
+)
+
+# Resource efficiency trends
+# CPU efficiency (CPU per MB written)
+(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100) / 
+(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) / 1024 / 1024)
+
+# Memory efficiency (Memory per MB written)
+container_memory_usage_bytes{name="mssql-backup-full"} / 
+(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) / 1024 / 1024)
+
+# Resource utilization percentiles
+quantile_over_time(0.50, rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[24h:5m]) * 100  # 50th percentile
+quantile_over_time(0.95, rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[24h:5m]) * 100  # 95th percentile
+quantile_over_time(0.99, rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[24h:5m]) * 100  # 99th percentile
+
+quantile_over_time(0.50, container_memory_usage_bytes{name="mssql-backup-full"}[24h])  # 50th percentile
+quantile_over_time(0.95, container_memory_usage_bytes{name="mssql-backup-full"}[24h])  # 95th percentile
+quantile_over_time(0.99, container_memory_usage_bytes{name="mssql-backup-full"}[24h])  # 99th percentile
+
+# Resource optimization opportunities
+# CPU over-provisioning detection (consistently low usage)
+avg_over_time(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m])[7d:1h]) * 100 < 10
+
+# Memory over-provisioning detection
+(avg_over_time(container_memory_usage_bytes{name="mssql-backup-full"}[7d:1h]) / 
+ container_spec_memory_limit_bytes{name="mssql-backup-full"}) * 100 < 25
+
+# Resource contention indicators
+# High CPU with high I/O wait
+(rate(container_cpu_usage_seconds_total{name="mssql-backup-full"}[5m]) * 100 > 80)
+and on()
+(rate(container_fs_io_time_seconds_total{name="mssql-backup-full"}[5m]) * 100 > 80)
+
+# Memory pressure with high I/O
+((container_memory_usage_bytes{name="mssql-backup-full"} / 
+  container_spec_memory_limit_bytes{name="mssql-backup-full"}) * 100 > 80)
+and on()
+(rate(container_fs_write_bytes_total{name="mssql-backup-full"}[5m]) > 10485760)  # > 10MB/s
+
+# Seasonal patterns (day of week analysis)
+# Note: These would need to be implemented with recording rules or external processing
+# as Prometheus doesn't have built-in day-of-week functions

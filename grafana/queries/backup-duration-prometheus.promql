@@ -1,0 +1,25 @@
+# Backup Duration Metrics - Prometheus Query
+# Shows backup duration trends and performance analysis
+
+# Current backup duration in seconds
+backup_duration_seconds
+
+# Average backup duration by instance over last 24 hours
+avg_over_time(backup_duration_seconds[24h])
+
+# Maximum backup duration by database
+max by (database) (backup_duration_seconds)
+
+# Backup duration trend over time
+rate(backup_duration_seconds[1h])
+
+# Alert condition: backup taking too long (>300 seconds = 5 minutes)
+backup_duration_seconds > 300
+
+# Performance comparison by instance
+backup_duration_seconds / avg by (exported_instance) (backup_duration_seconds)
+
+# Examples:
+# - backup_duration_seconds{database="ApiBantotalDb"} - Duration for specific database
+# - avg(backup_duration_seconds) - Average duration across all backups
+# - backup_duration_seconds{exported_instance="supervielle-dev"} - Duration for specific instance

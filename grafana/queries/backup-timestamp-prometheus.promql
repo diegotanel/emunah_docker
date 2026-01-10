@@ -1,0 +1,28 @@
+# Backup Timestamp Metrics - Prometheus Query
+# Shows when backups were last executed and freshness analysis
+
+# Last backup timestamp (Unix timestamp)
+backup_last_run_timestamp
+
+# Time since last backup (in seconds)
+time() - backup_last_run_timestamp
+
+# Time since last backup (in hours)
+(time() - backup_last_run_timestamp) / 3600
+
+# Alert condition: backup older than 25 hours (daily backup missed)
+(time() - backup_last_run_timestamp) > 25 * 3600
+
+# Backup freshness by database
+(time() - backup_last_run_timestamp) / 3600 < 24
+
+# Most recent backup across all databases
+max(backup_last_run_timestamp)
+
+# Oldest backup across all databases
+min(backup_last_run_timestamp)
+
+# Examples:
+# - backup_last_run_timestamp{database="ApiBantotalDb"} - Last backup time for specific database
+# - (time() - backup_last_run_timestamp) / 3600 - Hours since last backup
+# - backup_last_run_timestamp > (time() - 86400) - Backups from last 24 hours

@@ -1,0 +1,54 @@
+{
+  "contactPoints": [
+    {
+      "uid": "backup-alerts",
+      "name": "backup-alerts",
+      "type": "email",
+      "settings": {
+        "addresses": "dba@company.com,admin@company.com",
+        "subject": "[BACKUP ALERT] {{.GroupLabels.alertname}} - {{.GroupLabels.severity}}",
+        "message": "**Alert:** {{.GroupLabels.alertname}}\n**Severity:** {{.GroupLabels.severity}}\n**Service:** {{.GroupLabels.service}}\n\n**Summary:** {{range .Alerts}}{{.Annotations.summary}}{{end}}\n\n**Description:** {{range .Alerts}}{{.Annotations.description}}{{end}}\n\n**Runbook:** {{range .Alerts}}{{.Annotations.runbook_url}}{{end}}\n\n**Time:** {{.CommonAnnotations.startsAt}}\n**Labels:** {{range .GroupLabels}}{{.}}={{.}} {{end}}"
+      }
+    },
+    {
+      "uid": "critical-alerts",
+      "name": "critical-alerts",
+      "type": "email",
+      "settings": {
+        "addresses": "oncall@company.com,infrastructure@company.com",
+        "subject": "[CRITICAL] {{.GroupLabels.alertname}} - System Down",
+        "message": "🚨 **CRITICAL ALERT** 🚨\n\n**Alert:** {{.GroupLabels.alertname}}\n**Service:** {{.GroupLabels.service}}\n\n**Summary:** {{range .Alerts}}{{.Annotations.summary}}{{end}}\n\n**Description:** {{range .Alerts}}{{.Annotations.description}}{{end}}\n\n**Immediate Action Required**\n**Runbook:** {{range .Alerts}}{{.Annotations.runbook_url}}{{end}}\n\n**Time:** {{.CommonAnnotations.startsAt}}"
+      }
+    }
+  ],
+  "notificationPolicies": [
+    {
+      "receiver": "backup-alerts",
+      "group_by": ["alertname", "severity"],
+      "group_wait": "10s",
+      "group_interval": "5m",
+      "repeat_interval": "12h",
+      "matchers": [
+        {
+          "name": "service",
+          "value": "mssql-backup",
+          "isRegex": false
+        }
+      ]
+    },
+    {
+      "receiver": "critical-alerts",
+      "group_by": ["alertname"],
+      "group_wait": "5s",
+      "group_interval": "5m",
+      "repeat_interval": "30m",
+      "matchers": [
+        {
+          "name": "severity",
+          "value": "critical",
+          "isRegex": false
+        }
+      ]
+    }
+  ]
+}

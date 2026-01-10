@@ -1,0 +1,108 @@
+# LogQL Queries for Size Metrics Extraction
+# These queries extract backup file sizes from logs
+
+# Query 1: Extract file size with filename and convert to MB/GB
+# Extracts: filename, size in bytes, converts to MB and GB
+{compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+| regexp "Backup of '(?P<filename>[^']+)' created with the size of (?P<size_bytes>\\d+) bytes"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+| label_format size_gb="{{div .size_bytes 1073741824}}"
+| label_format size_display="{{if gt .size_bytes 1073741824}}{{printf \"%.2f GB\" (div .size_bytes 1073741824)}}{{else}}{{printf \"%.2f MB\" (div .size_bytes 1048576)}}{{end}}"
+
+# Query 2: Extract size metrics grouped by database (from filename)
+{compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+| regexp "Backup of 'mssql_(?P<database>\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_(?P<timestamp>\\d{8}-\\d{6})\\.bak(?P<compression>\\.(zst|gz|bz2)?)?' created with the size of (?P<size_bytes>\\d+) bytes"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+
+# Query 3: Size metrics with compression type detection
+{compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+| regexp "Backup of '(?P<filename>[^']+\\.bak(?P<compression>\\.(zst|gz|bz2)?))' created with the size of (?P<size_bytes>\\d+) bytes"
+| label_format compression_type="{{if .compression}}{{regexReplaceAll \"^\\.\" .compression \"\"}}{{else}}none{{end}}"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+
+# Query 4: Average file size over time (for trending)
+avg_over_time(
+  (
+    {compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+    | regexp "Backup of '[^']+' created with the size of (?P<size_bytes>\\d+) bytes"
+    | label_format size_mb="{{div .size_bytes 1048576}}"
+    | unwrap size_mb
+  )[5m:1m]
+)
+
+# Query 5: Maximum file size per database (for capacity planning)
+max_over_time(
+  (
+    {compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+    | regexp "Backup of 'mssql_(?P<database>\\w+)_[^']+' created with the size of (?P<size_bytes>\\d+) bytes"
+    | label_format size_mb="{{div .size_bytes 1048576}}"
+    | unwrap size_mb
+  )[24h]
+) by (database)
+
+# Query 6: Size comparison between compressed and uncompressed (when available)
+{compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+| regexp "Backup of '(?P<filename>[^']+)' created with the size of (?P<size_bytes>\\d+) bytes"
+| label_format is_compressed="{{if regexMatch \"\\.(zst|gz|bz2)$\" .filename}}true{{else}}false{{end}}"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+
+# Query 7: Size metrics for alerting (detect significant size changes)
+{compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+| regexp "Backup of 'mssql_(?P<database>\\w+)_(?P<instance>[^_]+)_[^']+' created with the size of (?P<size_bytes>\\d+) bytes"
+| label_format size_mb="{{div .size_bytes 1048576}}"
+
+# Query 8: Size trends by database and instance (for performance analysis)
+avg_over_time(
+  (
+    {compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+    | regexp "Backup of 'mssql_(?P<database>\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_[^']+' created with the size of (?P<size_bytes>\\d+) bytes"
+    | label_format size_mb="{{div .size_bytes 1048576}}"
+    | unwrap size_mb
+  )[5m:1m]
+) by (database, instance)
+
+# Query 9: Size percentiles for capacity planning
+quantile_over_time(0.95,
+  (
+    {compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+    | regexp "Backup of 'mssql_(?P<database>\\w+)_[^']+' created with the size of (?P<size_bytes>\\d+) bytes"
+    | label_format size_mb="{{div .size_bytes 1048576}}"
+    | unwrap size_mb
+  )[24h]
+) by (database)
+
+# Query 10: Daily size summary statistics
+avg(
+  avg_over_time(
+    (
+      {compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+      | regexp "Backup of 'mssql_(?P<database>\\w+)_[^']+' created with the size of (?P<size_bytes>\\d+) bytes"
+      | label_format size_mb="{{div .size_bytes 1048576}}"
+      | unwrap size_mb
+    )[24h]
+  )
+) by (database)
+
+# Query 11: Size growth rate (for trend detection)
+rate(
+  (
+    sum_over_time(
+      {compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+      | regexp "Backup of 'mssql_(?P<database>\\w+)_[^']+' created with the size of (?P<size_bytes>\\d+) bytes"
+      | label_format size_mb="{{div .size_bytes 1048576}}"
+      | unwrap size_mb [5m]
+    )
+  )[1m:]
+) by (database)
+
+# Query 12: Size comparison across instances for same database
+avg by (database, instance) (
+  avg_over_time(
+    (
+      {compose_service="mssql-backup-full"} |= "created with the size of" |~ "\\d+ bytes"
+      | regexp "Backup of 'mssql_(?P<database>\\w+)_(?P<instance>sql22-[^_]+-(dev|qa))_[^']+' created with the size of (?P<size_bytes>\\d+) bytes"
+      | label_format size_mb="{{div .size_bytes 1048576}}"
+      | unwrap size_mb
+    )[$__range]
+  )
+)

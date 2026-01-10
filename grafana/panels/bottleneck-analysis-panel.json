@@ -1,0 +1,182 @@
+{
+  "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+  },
+  "fieldConfig": {
+    "defaults": {
+      "color": {
+        "mode": "thresholds"
+      },
+      "custom": {
+        "align": "auto",
+        "cellOptions": {
+          "type": "auto"
+        },
+        "inspect": false
+      },
+      "mappings": [
+        {
+          "options": {
+            "0": {
+              "color": "green",
+              "index": 0,
+              "text": "No Bottleneck"
+            },
+            "1": {
+              "color": "yellow",
+              "index": 1,
+              "text": "Potential Issue"
+            },
+            "2": {
+              "color": "red",
+              "index": 2,
+              "text": "Bottleneck Detected"
+            }
+          },
+          "type": "value"
+        }
+      ],
+      "thresholds": {
+        "mode": "absolute",
+        "steps": [
+          {
+            "color": "green",
+            "value": null
+          },
+          {
+            "color": "yellow",
+            "value": 1
+          },
+          {
+            "color": "red",
+            "value": 2
+          }
+        ]
+      },
+      "unit": "short"
+    },
+    "overrides": [
+      {
+        "matcher": {
+          "id": "byName",
+          "options": "Resource"
+        },
+        "properties": [
+          {
+            "id": "custom.width",
+            "value": 150
+          }
+        ]
+      },
+      {
+        "matcher": {
+          "id": "byName",
+          "options": "Status"
+        },
+        "properties": [
+          {
+            "id": "custom.cellOptions",
+            "value": {
+              "type": "color-background"
+            }
+          },
+          {
+            "id": "custom.width",
+            "value": 150
+          }
+        ]
+      },
+      {
+        "matcher": {
+          "id": "byName",
+          "options": "Description"
+        },
+        "properties": [
+          {
+            "id": "custom.width",
+            "value": 300
+          }
+        ]
+      }
+    ]
+  },
+  "gridPos": {
+    "h": 8,
+    "w": 24,
+    "x": 0,
+    "y": 64
+  },
+  "id": 20,
+  "options": {
+    "cellHeight": "sm",
+    "footer": {
+      "countRows": false,
+      "fields": "",
+      "reducer": [
+        "sum"
+      ],
+      "show": false
+    },
+    "showHeader": true
+  },
+  "pluginVersion": "10.2.0",
+  "targets": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "editorMode": "code",
+      "expr": "(rate(container_cpu_usage_seconds_total{name=\"mssql-backup-full\"}[5m]) * 100 > 80) * 2 + (rate(container_cpu_usage_seconds_total{name=\"mssql-backup-full\"}[5m]) * 100 > 50 and rate(container_cpu_usage_seconds_total{name=\"mssql-backup-full\"}[5m]) * 100 <= 80) * 1",
+      "format": "table",
+      "interval": "",
+      "legendFormat": "CPU Bottleneck",
+      "range": true,
+      "refId": "A"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "editorMode": "code",
+      "expr": "((container_memory_usage_bytes{name=\"mssql-backup-full\"} / container_spec_memory_limit_bytes{name=\"mssql-backup-full\"}) * 100 > 80) * 2 + ((container_memory_usage_bytes{name=\"mssql-backup-full\"} / container_spec_memory_limit_bytes{name=\"mssql-backup-full\"}) * 100 > 60 and (container_memory_usage_bytes{name=\"mssql-backup-full\"} / container_spec_memory_limit_bytes{name=\"mssql-backup-full\"}) * 100 <= 80) * 1",
+      "format": "table",
+      "interval": "",
+      "legendFormat": "Memory Bottleneck",
+      "range": true,
+      "refId": "B"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "editorMode": "code",
+      "expr": "(rate(container_fs_io_time_seconds_total{name=\"mssql-backup-full\"}[5m]) * 100 > 80) * 2 + (rate(container_fs_io_time_seconds_total{name=\"mssql-backup-full\"}[5m]) * 100 > 60 and rate(container_fs_io_time_seconds_total{name=\"mssql-backup-full\"}[5m]) * 100 <= 80) * 1",
+      "format": "table",
+      "interval": "",
+      "legendFormat": "I/O Bottleneck",
+      "range": true,
+      "refId": "C"
+    }
+  ],
+  "title": "Bottleneck Analysis",
+  "transformations": [
+    {
+      "id": "organize",
+      "options": {
+        "excludeByName": {
+          "Time": true
+        },
+        "indexByName": {},
+        "renameByName": {
+          "__name__": "Resource",
+          "Value": "Status"
+        }
+      }
+    }
+  ],
+  "type": "table"
+}
