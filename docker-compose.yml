@@ -138,11 +138,36 @@ services:
     environment:
       <<: *sqlserver-environment
 
+  sql22-Core-dev:
+    <<: *sqlserver-common
+    container_name: sql22-Core-dev
+    ports:
+      - "14339:1433"
+    volumes:
+      - sql22_Core_dev_data:/var/opt/mssql
+      - ./config/init-scripts:/init-scripts
+      - ./entrypoint-wrapper:/entrypoint-wrapper
+      - sql_backups:/tmp/backups
+    environment:
+      <<: *sqlserver-environment
+
+  sql22-Core-qa:
+    <<: *sqlserver-common
+    container_name: sql22-Core-qa
+    ports:
+      - "14340:1433"
+    volumes:
+      - sql22_Core_qa_data:/var/opt/mssql
+      - ./config/init-scripts:/init-scripts
+      - ./entrypoint-wrapper:/entrypoint-wrapper
+      - sql_backups:/tmp/backups
+    environment:
+      <<: *sqlserver-environment
+
   mssql-backup-full:
     image: tiredofit/db-backup:latest
     container_name: mssql-backup-full
     restart: unless-stopped
-    user: "10001:0"
 
     depends_on:
       - sql22-provincia-dev
@@ -154,20 +179,20 @@ services:
       - sql22-provincia-fondos-dev
       - sql22-provincia-fondos-qa
 
-    # logging:
-    #   driver: loki
-    #   options:
-    #     loki-url: "http://loki:3100/loki/api/v1/push"
-    #     loki-external-labels: "service=mssql-backup,component=backup-system,environment=production"
-    #     loki-pipeline-stages: |
-    #       - regex:
-    #           expression: '(?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \[(?P<level>\w+)\] (?P<message>.*)'
-    #       - labels:
-    #           level:
-    #           timestamp:
-    #       - timestamp:
-    #           source: timestamp
-    #           format: '2006-01-02 15:04:05'
+    logging:
+      driver: loki
+      options:
+        loki-url: "http://loki:3100/loki/api/v1/push"
+        loki-external-labels: "service=mssql-backup,component=backup-system,environment=production"
+        loki-pipeline-stages: |
+          - regex:
+              expression: '(?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \[(?P<level>\w+)\] (?P<message>.*)'
+          - labels:
+              level:
+              timestamp:
+          - timestamp:
+              source: timestamp
+              format: '2006-01-02 15:04:05'
 
     env_file:
       - .env
@@ -377,109 +402,109 @@ services:
   # LOGGING STACK → LOKI + PROMTAIL + GRAFANA
   # ---------------------------------------------------------
 
-  # loki:
-  #   image: grafana/loki:latest
-  #   container_name: loki
-  #   restart: unless-stopped
-  #   ports:
-  #     - "3100:3100"
-  #   command: -config.file=/etc/loki/local-config.yaml
-  #   volumes:
-  #     - loki_data:/loki
-  #     - ./loki-config/loki-config.yaml:/etc/loki/local-config.yaml:ro
-  #   networks:
-  #     - sql-network
+  loki:
+    image: grafana/loki:latest
+    container_name: loki
+    restart: unless-stopped
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - loki_data:/loki
+      - ./loki-config/loki-config.yaml:/etc/loki/local-config.yaml:ro
+    networks:
+      - sql-network
 
-  # promtail:
-  #   image: grafana/promtail:latest
-  #   container_name: promtail
-  #   restart: unless-stopped
-  #   command: -config.file=/etc/promtail/config.yml
-  #   volumes:
-  #     - /var/log:/var/log:ro
-  #     - /var/lib/docker/containers:/var/lib/docker/containers:ro
-  #     - /var/run/docker.sock:/var/run/docker.sock:ro
-  #     - ./promtail/promtail-config.yaml:/etc/promtail/config.yml:ro
-  #     - ./logs:/backup-logs:ro
-  #   networks:
-  #     - sql-network
+  promtail:
+    image: grafana/promtail:latest
+    container_name: promtail
+    restart: unless-stopped
+    command: -config.file=/etc/promtail/config.yml
+    volumes:
+      - /var/log:/var/log:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./promtail/promtail-config.yaml:/etc/promtail/config.yml:ro
+      - ./logs:/backup-logs:ro
+    networks:
+      - sql-network
 
-  # # ---------------------------------------------------------
-  # # METRICS STACK → PROMETHEUS + CADVISOR + NODE EXPORTER
-  # # ---------------------------------------------------------
+  # ---------------------------------------------------------
+  # METRICS STACK → PROMETHEUS + CADVISOR + NODE EXPORTER
+  # ---------------------------------------------------------
 
-  # prometheus:
-  #   image: prom/prometheus:latest
-  #   container_name: prometheus
-  #   restart: unless-stopped
-  #   ports:
-  #     - "9090:9090"
-  #   command:
-  #     - '--config.file=/etc/prometheus/prometheus.yml'
-  #     - '--storage.tsdb.path=/prometheus'
-  #     - '--web.console.libraries=/etc/prometheus/console_libraries'
-  #     - '--web.console.templates=/etc/prometheus/consoles'
-  #     - '--storage.tsdb.retention.time=30d'
-  #     - '--web.enable-lifecycle'
-  #   volumes:
-  #     - prometheus_data:/prometheus
-  #     - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-  #     - ./prometheus/backup_rules.yml:/etc/prometheus/backup_rules.yml:ro
-  #     - prometheus_metrics:/metrics:ro
-  #   networks:
-  #     - sql-network
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-lifecycle'
+    volumes:
+      - prometheus_data:/prometheus
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/backup_rules.yml:/etc/prometheus/backup_rules.yml:ro
+      - prometheus_metrics:/metrics:ro
+    networks:
+      - sql-network
 
-  # cadvisor:
-  #   image: gcr.io/cadvisor/cadvisor:latest
-  #   container_name: cadvisor
-  #   restart: unless-stopped
-  #   ports:
-  #     - "8081:8080"
-  #   volumes:
-  #     - /:/rootfs:ro
-  #     - /var/run:/var/run:ro
-  #     - /sys:/sys:ro
-  #     - /var/lib/docker/:/var/lib/docker:ro
-  #     - /dev/disk/:/dev/disk:ro
-  #   privileged: true
-  #   devices:
-  #     - /dev/kmsg
-  #   networks:
-  #     - sql-network
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: cadvisor
+    restart: unless-stopped
+    ports:
+      - "8081:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    privileged: true
+    devices:
+      - /dev/kmsg
+    networks:
+      - sql-network
 
-  # node-exporter:
-  #   image: prom/node-exporter:latest
-  #   container_name: node-exporter
-  #   restart: unless-stopped
-  #   ports:
-  #     - "9100:9100"
-  #   command:
-  #     - '--path.procfs=/host/proc'
-  #     - '--path.rootfs=/rootfs'
-  #     - '--path.sysfs=/host/sys'
-  #     - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
-  #     - '--collector.textfile.directory=/metrics'
-  #   volumes:
-  #     - /proc:/host/proc:ro
-  #     - /sys:/host/sys:ro
-  #     - /:/rootfs:ro
-  #     - prometheus_metrics:/metrics:ro
-  #   networks:
-  #     - sql-network
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: node-exporter
+    restart: unless-stopped
+    ports:
+      - "9100:9100"
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.rootfs=/rootfs'
+      - '--path.sysfs=/host/sys'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+      - '--collector.textfile.directory=/metrics'
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+      - prometheus_metrics:/metrics:ro
+    networks:
+      - sql-network
 
-  # grafana:
-  #   image: grafana/grafana:latest
-  #   container_name: grafana
-  #   restart: unless-stopped
-  #   ports:
-  #     - "3000:3000"
-  #   environment:
-  #     GF_SECURITY_ADMIN_USER: admin
-  #     GF_SECURITY_ADMIN_PASSWORD: admin
-  #   volumes:
-  #     - grafana_data:/var/lib/grafana
-  #   networks:
-  #     - sql-network
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - sql-network
 
 
 # ---------------------------------------------------------
@@ -498,6 +523,8 @@ volumes:
   patagonia_qa_data:
   provincia_fondos_dev_data:
   provincia_fondos_qa_data:
+  sql22_Core_dev_data:
+  sql22_Core_qa_data:
   sql_backups:
 #  loki-wal:
 #  loki-data:
