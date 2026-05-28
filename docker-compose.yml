@@ -164,6 +164,19 @@ services:
     environment:
       <<: *sqlserver-environment
 
+  sql22-Prueba-ia:
+    <<: *sqlserver-common
+    container_name: sql22-Prueba-ia
+    ports:
+      - "14341:1433"
+    volumes:
+      - sql22-Prueba-ia_data:/var/opt/mssql
+      - ./config/init-scripts:/init-scripts
+      - ./entrypoint-wrapper:/entrypoint-wrapper
+      - sql_backups:/tmp/backups
+    environment:
+      <<: *sqlserver-environment
+
   mssql-backup-full:
     image: tiredofit/db-backup:latest
     container_name: mssql-backup-full
@@ -526,6 +539,7 @@ volumes:
   sql22_Core_dev_data:
   sql22_Core_qa_data:
   sql_backups:
+  sql22-Prueba-ia_data:
 #  loki-wal:
 #  loki-data:
 
